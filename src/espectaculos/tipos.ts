@@ -1,0 +1,18 @@
+import type * as THREE from 'three';
+
+export interface Espectaculo {
+  /** Se dibuja alrededor del origen; la app lo pega al objeto y ajusta el tamaño. */
+  grupo: THREE.Object3D;
+  /** t: segundos desde que apareció. */
+  actualizar(t: number, dt: number): void;
+}
+export interface Escena {
+  nombre: string; letrero: string[]; color: string; texto: string; confeti: string[];
+  /** Papelitos por segundo que siguen cayendo. */
+  lluvia: number;
+  crear(): Espectaculo;
+}
+export const limitar = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+export const suave = (x: number) => { x = limitar(x); return x * x * (3 - 2 * x); };
+/** De 0 a 1 pasándose un poco, como un resorte. */
+export const rebote = (x: number) => { x = limitar(x); return x === 0 || x === 1 ? x : 2 ** (-9 * x) * Math.sin((x * 9 - 0.75) * 2.094) + 1; };

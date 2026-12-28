@@ -1,0 +1,24 @@
+{
+  "name": "maqueta-carnavales",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "copiar-wasm": "node scripts/copiar-wasm.mjs",
+    "dev": "npm run copiar-wasm && vite --host",
+    "build": "npm run copiar-wasm && tsc --noEmit && vite build",
+    "preview": "vite preview --host"
+  },
+  "dependencies": {
+    "@fontsource-variable/outfit": "^6.0.0",
+    "@fontsource/bowlby-one": "^6.0.0",
+    "@mediapipe/tasks-vision": "^1.5.0",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.188.0",
+    "@vitejs/plugin-basic-ssl": "^2.3.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}
