@@ -55,9 +55,9 @@ function aparecer(x: number, y: number, tam: number, texto: string) {
 }
 function buscar() {
   if (show && !saliendo) saliendo = 0.001;
-  clase = ''; candidata = null;
+  clase = ''; candidata = null; quieto = null;
   delete document.body.dataset.activo;
-  aviso.textContent = vista === 'camara' && detectar ? 'Apunta a algo o toca la pantalla' : 'Toca la pantalla para soltar la fiesta';
+  aviso.textContent = vista === 'camara' ? 'Apunta a algo y quédate quieto' : 'Toca la pantalla para soltar la fiesta';
 }
 const aMundo = (x: number, y: number) => ({ x: (x / innerWidth - 0.5) * ancho(), y: (0.5 - y / innerHeight) * ALTO });
 
@@ -95,7 +95,7 @@ function mensajeError(e: unknown) {
 
 // ---------- Reconocer y seguir ----------
 let detectar: Awaited<ReturnType<typeof crearDetector>> | null = null, cargando: Promise<void> | null = null;
-let candidata: { c: Caja; desde: number } | null = null, ultimaDet = 0, ultimoSeg = 0, ultimoVideo = -1;
+let candidata: { c: Caja; desde: number; visto: number } | null = null, quieto: { desde: number; x: number; y: number } | null = null, ultimaDet = 0, ultimoSeg = 0, ultimoVideo = -1;
 const seguidor = new Seguidor();
 const cerca = (a: Caja, b: { x: number; y: number }, k = 0.6) => Math.hypot(a.x - b.x, a.y - b.y) < Math.max(a.w, a.h) * k;
 const cargarDetector = () => cargando ??= crearDetector().then((d) => { detectar = d; }, (e) => { console.warn('Sin reconocimiento automático:', e); cargando = null; });
@@ -112,9 +112,9 @@ function mirar(ms: number, dt: number) {
     if (perdido > 1.6) return buscar();
   }
   // Buscando mira seguido; ya pegado, solo corrige de vez en cuando.
-  if (!detectar || saliendo || ms - ultimaDet < (activo ? 700 : 160)) return;
+  if (saliendo || ms - ultimaDet < (activo ? 700 : 160)) return;
   ultimaDet = ms; ultimoVideo = video.currentTime;
-  const cajas = detectar(video, ms);
+  const cajas = detectar?.(video, ms) ?? [];
   if (activo) {
     if (!clase) return;
     const c = cajas.find((b) => b.clase === clase && cerca(b, aVideo(meta.x, meta.y)));
@@ -125,14 +125,25 @@ function mirar(ms: number, dt: number) {
   const centro = aVideo(innerWidth / 2, innerHeight * 0.44), radio = innerWidth / 2 / encaje().s;
   const lejos = (b: Caja) => Math.hypot(b.x - centro.x, b.y - centro.y) / radio;
   const c = cajas.filter((b) => lejos(b) < 1 && b.clase !== 'dining table').sort((a, b) => b.nota - lejos(b) * 0.5 - (a.nota - lejos(a) * 0.5))[0];
-  if (!c) { candidata = null; return; }
-  if (!candidata || candidata.c.clase !== c.clase || !cerca(c, candidata.c)) { candidata = { c, desde: ms }; return; }
-  candidata.c = c;
-  if (ms - candidata.desde > 500) {
+  // El detector duda y parpadea: se le perdona un rato sin ver el objeto o que le cambie el nombre.
+  if (c && candidata && cerca(c, candidata.c)) { candidata.c = c; candidata.visto = ms; }
+  else if (c) candidata = { c, desde: ms, visto: ms };
+  else if (candidata && ms - candidata.visto > 1000) candidata = null;
+  if (c && candidata && ms - candidata.desde > 500) {
     const p = aPantalla(c.x, c.y);
     seguidor.leer(video); seguidor.fijar(c.x, c.y);
-    aparecer(p.x, p.y, Math.max(c.w, c.h) * encaje().s, `¡Encontramos ${enEspanol(c.clase)}!`);
+    aparecer(p.x, p.y, Math.max(c.w, c.h) * encaje().s, c.nota > 0.55 ? `¡Encontramos ${enEspanol(c.clase)}!` : '');
     clase = c.clase;
+    return;
+  }
+  // Nada conocido: si la cámara se queda quieta mirando lo mismo, también arranca ("a lo que sea").
+  seguidor.leer(video);
+  const q = quieto && seguidor.seguir();
+  if (!quieto || !q || Math.hypot(q.x - quieto.x, q.y - quieto.y) > radio * 0.35) {
+    seguidor.fijar(centro.x, centro.y); quieto = { desde: ms, x: centro.x, y: centro.y };
+  } else if (!candidata && ms - quieto.desde > 2200) {
+    const p = aPantalla(q.x, q.y);
+    aparecer(p.x, p.y, 220, '');
   }
 }
 
@@ -148,7 +159,7 @@ $('abrir').onclick = async () => {
   try {
     if (await abrirCamara()) {
       entrar('camara');
-      cargarDetector().then(() => { if (vista === 'camara' && !show) buscar(); });
+      cargarDetector().then(() => { quieto = null; }); // recién cargado, primero intenta reconocer
     }
   } catch (e) { apagarCamara(); err.textContent = mensajeError(e); err.hidden = false; }
   b.disabled = false; b.textContent = 'Abrir la cámara';
