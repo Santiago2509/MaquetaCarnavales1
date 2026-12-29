@@ -58,7 +58,7 @@ const A = {
 { const r = recorte('rama', FOTOS, 434, 169), k = 1 / F.zB.h; r.scale.setScalar(169 * k); r.position.set((645 - F.zB.base[0]) * k, (F.zB.base[1] - 542.5) * k, 0); r.renderOrder = 19; A.curiosa.t.raiz.add(r); }
 // Las fotos cortaron la punta de dos tocados: una corona de hojas los completa
 for (const [a, x, y] of [[A.agua, 500, 22], [A.monte, 700, 22]] as const) for (const [dx, dy, g, s] of [[-62, 14, 0.5, 0.11], [66, 16, -0.6, 0.11], [0, -8, 0, 0.14]] as const) {
-  const m = recorte('b2', FOTOS, 172, 156), f = a.t.f; m.scale.setScalar(s); m.position.set((x + dx - f.base[0]) / f.h, (f.base[1] - y - dy) / f.h, 0.05); m.rotation.z = g; m.renderOrder = 14; a.t.malla.add(m);
+  const m = recorte('b2', FOTOS, 172, 156), f = a.t.f; m.scale.setScalar(s); m.position.set((x + dx - f.base[0]) / f.h, (f.base[1] - y - dy) / f.h, 0.05); m.rotation.z = g; m.renderOrder = 14; a.t.prender(m);
 }
 const seccion = (id: string) => { const s = $(id); return { top: s.offsetTop, h: s.offsetHeight }; };
 let H = innerHeight, medidas: Record<string, { top: number; h: number }> = {}, anchoAntes = 0;

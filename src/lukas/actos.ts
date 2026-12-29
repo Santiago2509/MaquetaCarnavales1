@@ -90,7 +90,7 @@ export class Monte {
     this.fruta.visible = this.cae >= 0;
     if (this.cae >= 0) {
       const b = this.cae; this.cae += dt; this.vf.y -= 11 * dt; this.fruta.position.addScaledVector(this.vf, dt);
-      const cab = d.t.punto(560, 270); if (b < 5 && this.vf.x === 0) { this.fruta.position.x += (cab.x - this.fruta.position.x) * Math.min(1, dt * 6); if (this.fruta.position.y < cab.y) { this.vf.set(-1.1, 3.4, 0); d.t.tocar(); d.t.empuje = 1.5; this.sueno = 0; this.u.fiesta(14, cab.x, cab.y); } }
+      const cab = d.t.punto(560, 270, 'cabeza'); if (b < 5 && this.vf.x === 0) { this.fruta.position.x += (cab.x - this.fruta.position.x) * Math.min(1, dt * 6); if (this.fruta.position.y < cab.y) { this.vf.set(-1.1, 3.4, 0); d.t.tocar(); d.t.empuje = 1.5; this.sueno = 0; this.u.fiesta(14, cab.x, cab.y); } }
       if (this.fruta.position.y < this.dorm.y - 2.4) { this.cae = -1; }
     }
     if (this.cae < 0) for (const m of this.racimo) m.scale.setScalar(Math.min(1, m.scale.x + dt * 0.5));
@@ -103,7 +103,7 @@ export class Juego {
   private a0 = V(); private a1 = V(); private destino = V(); private pedido: THREE.Vector3 | null = null; private piso = 0; private golpe = 9;
   constructor(private a: [Actor, Actor], private u: Utiles) { this.corazon = recorte('corazon', u.fotos, 229, 241); this.corazon.renderOrder = 19; u.escena.add(this.corazon, this.pelota); }
   montar(T: Tablado) { const s = T.W * 0.2, [i, d] = this.a; this.corazon.scale.setScalar(s); this.corazon.position.set((this.mano(0).x + this.mano(1).x) / 2, i.pos.y + s * 0.42, 0); this.piso = Math.min(i.pos.y, d.pos.y) - 0.35; }
-  private mano(i: number) { return i ? this.a[1].t.punto(655, 1376) : this.a[0].t.punto(376, 1428); }
+  private mano(i: number) { return i ? this.a[1].t.punto(655, 1376, 'brazo') : this.a[0].t.punto(376, 1428, 'brazo'); }
   /** La persona tocó la tierra: el próximo lanzamiento va para allá. */
   sembrar(x: number, y: number) { this.pedido = new THREE.Vector3(x, y, 0); if (this.modo === 'mano' || this.modo === 'espera') { this.modo = 'mano'; this.t = Math.max(this.t, 0.35); } }
   actualizar(dt: number, quieto: boolean) {
@@ -142,7 +142,7 @@ export class Taller {
     this.tronco = recorte('tronco', u.fotos, 1054, 254); this.tronco.renderOrder = 18; u.escena.add(this.tronco, this.gota); this.sale = a.mayor; a.mayor.t.sombra.visible = a.menor.t.sombra.visible = a.rana.t.sombra.visible = false;
   }
   montar() { const m = this.a.mayor, k = m.esc / m.t.f.h; this.tronco.scale.setScalar(254 * k); this.tronco.position.set(m.pos.x + (118 + 527 - m.t.f.base[0]) * k, m.pos.y - (1333 + 127 - m.t.f.base[1]) * k, 0); }
-  private pincel(q: Actor) { return q === this.a.mayor ? q.t.punto(318, 1066) : q.t.punto(722, 1080); }
+  private pincel(q: Actor) { return q === this.a.mayor ? q.t.punto(318, 1066, 'brazo') : q.t.punto(722, 1080, 'brazo'); }
   actualizar(dt: number, quieto: boolean) {
     if (quieto) return; const { mayor, menor, rana } = this.a, antes = this.t; this.t += dt; const t = this.t, paso = (x: number) => antes < x && t >= x;
     const A = 0.8, B = A + 0.45, C = B + 2.3, D = C + 0.7, E = D + 0.4, F = E + 1.9, FIN = F + 3.2;
@@ -151,7 +151,7 @@ export class Taller {
     this.gota.visible = k >= 0 && !!this.trazo; let gx = 0, gy = 0; if (k < 0 && this.trazo) { this.trazo.punto(1); this.trazo = null; }
     if (this.gota.visible) { const p = this.trazo!.punto(k); if (vuela < 1) { p.lerpVectors(this.de, p, s01(vuela)); p.y += Math.sin(vuela * Math.PI) * 0.5; } this.gota.position.copy(p); this.gota.scale.setScalar(1 + Math.sin(t * 20) * 0.1); gx = p.x; gy = p.y; }
     const pinta = k >= 0 ? this.sale : null, o = pinta === menor ? menor : mayor, ap = pinta ? THREE.MathUtils.clamp((gy - o.pos.y) / o.esc - 1.05, -0.3, 0.3) + Math.sin(k * 26) * 0.16 : 0;
-    acercar(mayor.t.pose, 'brazo', pinta === mayor ? -0.1 - ap * 0.55 : 0, dt, 9); acercar(menor.t.pose, 'brazo', pinta === menor ? -0.08 - ap * 0.5 : 0, dt, 9);
+    acercar(mayor.t.pose, 'brazo', pinta === mayor ? -0.1 - ap * 0.55 : 0, dt, 9); acercar(menor.t.pose, 'brazo', pinta === menor ? 0.08 + ap * 0.5 : 0, dt, 9);
     // Los dos siguen la gota con la cabeza; al final el mayor aprueba y celebran
     const aprueba = t > F + 0.2 && t < F + 1.3 ? Math.sin((t - F) * 11) * 0.09 : 0;
     acercar(mayor.t.pose, 'cabeza', pinta ? THREE.MathUtils.clamp(-(gy - mayor.pos.y) / mayor.esc * 0.16 + (gx - mayor.pos.x) * -0.02, -0.26, 0.05) : aprueba, dt, 7);
