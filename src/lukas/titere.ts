@@ -49,14 +49,16 @@ const PIXEL = `
 /** Un muñequito armado con piezas cortadas de la foto, como una marioneta articulada: cada parte gira entera y no estira a las vecinas. */
 export class Titere {
   raiz = new THREE.Group();
-  malla = new THREE.Group(); private huesos: Hueso[];
+  malla = new THREE.Object3D(); private huesos: Hueso[];
   sombra: THREE.Mesh;
   /** Lo que se le ponga encima de la cabeza y gira con ella. */
-  private inclina = new THREE.Group(); private tocado = new THREE.Group();
+  private inclina = new THREE.Object3D(); private tocado = new THREE.Object3D();
   /** Hacia dónde mira, de -1 a 1. */
   mira = { x: 0, y: 0 };
   accion = 99; empuje = 0;
   /** Actuación: ángulos extra por hueso y movimiento del cuerpo, los pone el guion de cada escena. */
+  /** Ángulos exactos por número de hueso, cuando imita a una persona. */
+  fijo = new Map<number, number>();
   pose: Record<string, number> = {}; cuerpo = { x: 0, y: 0, giro: 0, est: 0 };
   private u: Record<string, THREE.IUniform>; private semilla = Math.random() * 50;
   private parp = 2 + Math.random() * 3; private oreja = 1 + Math.random() * 3; private tocada = 99;
@@ -105,10 +107,11 @@ export class Titere {
     const u = (p.x + bx) / W, v = (by - p.y);
     return Math.hypot((u - 0.5) * 2, (v - 0.5) * 2) < 1.12;
   }
+  indices(n: string) { return this.huesos.flatMap((h, i) => (h.n === n ? [i] : [])); }
   /** Dónde quedó en el mundo un punto de la foto (una mano, un pincel) que va en ese hueso, con la pose actual. */
-  punto(px: number, py: number, hueso: string, o = new THREE.Vector3()) {
-    const f = this.f, i = this.huesos.findIndex((h) => h.n === hueso), P = this.u.uP.value[i] as THREE.Vector4; let x = px - f.x, y = py - f.y;
-    if (P) { const c = Math.cos(P.z), s = Math.sin(P.z), dx = x - P.x, dy = y - P.y; x = c * dx - s * dy + P.x; y = s * dx + c * dy + P.y; }
+  punto(px: number, py: number, hueso: string | number[], o = new THREE.Vector3()) {
+    const f = this.f; let x = px - f.x, y = py - f.y;
+    for (const i of typeof hueso === 'string' ? this.indices(hueso).slice(0, 1) : hueso) { const P = this.u.uP.value[i] as THREE.Vector4; const c = Math.cos(P.z), s = Math.sin(P.z), dx = x - P.x, dy = y - P.y; x = c * dx - s * dy + P.x; y = s * dx + c * dy + P.y; }
     const B = this.u.uBase.value as THREE.Vector2, S = this.u.uResp.value as THREE.Vector2; const cl = Math.cos(this.u.uLado.value), sl = Math.sin(this.u.uLado.value), ex = x - B.x, ey = y - B.y; x = cl * ex - sl * ey + B.x; y = sl * ex + cl * ey + B.y;
     this.malla.updateWorldMatrix(true, false);
     return this.malla.localToWorld(o.set(((x - B.x) * S.x) / f.h, ((B.y - y) * S.y) / f.h, 0));
@@ -131,9 +134,10 @@ export class Titere {
       else if (n === 'cola') ang = Math.sin(T * 1.6) * 0.3 * calma + Math.sin(fase * Math.PI - 0.8) * baile * 0.45 + onda * 0.5;
       else if (n === 'brazo' || n === 'mano') ang = Math.sin(T * 1.1 + i * 1.7) * 0.06 * calma + Math.sin(fase * Math.PI + i * 2) * baile * 0.22 + onda * 0.34;
       else if (n === 'pierna' || n === 'apoyo') ang = Math.sin(T * 1.2 + i * 2.1) * 0.07 * calma + Math.sin(fase * Math.PI + i * 2.4) * baile * 0.22 + onda * 0.2;
+      else if (n === 'codo') ang = Math.sin(T * 1.2 + i) * 0.05 * calma + onda * 0.3;
       else if (n === 'cria') ang = Math.sin(T * 1.4) * 0.06 * calma + mece * 0.12;
       const tope = n === 'cabeza' ? (this.f.id[0] === 'w' ? 0.1 : 0.2) : n === 'apoyo' ? 0.2 : 0.75;
-      this.u.uP.value[i].z = THREE.MathUtils.clamp(ang * k + (this.pose[n] ?? 0), -tope, tope); if (n === 'cabeza') this.tocado.rotation.z = -this.u.uP.value[i].z;
+      this.u.uP.value[i].z = this.fijo.get(i) ?? THREE.MathUtils.clamp(ang * k + (this.pose[n] ?? 0), -tope, tope); if (n === 'cabeza') this.tocado.rotation.z = -this.u.uP.value[i].z;
     });
     // Aplastar y estirar: le quita lo tieso al salto
     let y = 0, est = 0, giro = 0, yaw = this.mira.x * 0.32 + Math.sin(T * 0.6) * 0.14 * calma + mece * 0.2, x = 0;

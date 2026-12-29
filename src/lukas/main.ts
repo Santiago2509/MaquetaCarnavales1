@@ -10,6 +10,7 @@ import { Seguidor } from '../seguidor';
 import { montarFondos, MOTIVOS } from './fondos';
 import { F } from './reparto';
 import { ANCHO, hacerMarco, MARCOS } from './marcos';
+import { crearLector, Imitador, pintarTelon } from './guardian';
 import { recorte, Titere, type Ficha } from './titere';
 import { Juego, Monte, Taller, type Actor, type Tablado, type Utiles } from './actos';
 
@@ -48,6 +49,7 @@ const A = {
   mayor: poner(F.oB, 'osos', 0, 0, 0, 0, 20, true),
   menor: poner(F.oS, 'osos', 0, 0, 0, 0, 22, true),
   rana: poner(F.rana, 'osos', 0, 0, 0, 0, 24, true),
+  guia: poner(F.g3, 'guardian', 0.5, 0.955, 0.54, 0.5, 20),
   agua: poner(F.w3, 'fiesta', 0.21, 0.9, 0.44, 0.7, 10),
   monte: poner(F.w7, 'fiesta', 0.8, 0.9, 0.44, 0.8, 12),
   guardian: poner(F.g3, 'fiesta', 0.5, 0.95, 0.42, 0.42, 20),
@@ -79,6 +81,7 @@ function ajustar() {
     }
     a.grupo.scale.setScalar(a.esc); a.grupo.updateMatrixWorld(true);
   }
+  if (imita) acomodarCopia();
   monte.montar(tablado('zariguenas')); juego.montar(tablado('armadillos')); taller.montar();
 }
 /** En celular la escena ocupa todo el ancho; en computador va al lado contrario del texto. */
@@ -156,7 +159,7 @@ addEventListener('pointerup', (e) => {
   const b = baja; baja = null;
   if (!b || b.id !== e.pointerId || deBoton(e) || Math.hypot(e.clientX - b.x, e.clientY - b.y) > 14 || e.timeStamp - b.t > 700) return;
   if (cabina) return;
-  if (camara) invitar(e.clientX, e.clientY); else tocarPagina(e);
+  if (imita) copia!.t.tocar(); else if (camara) invitar(e.clientX, e.clientY); else tocarPagina(e);
 });
 function tocarPagina(e: PointerEvent) {
   const r = apuntar(e.clientX, e.clientY), p = enPlano(r), Y = e.clientY + scrollY;
@@ -201,16 +204,52 @@ async function abrir(w = 1280, h = 720) {
   document.body.classList.add('con-video');
 }
 function apagar() { flujo?.getTracks().forEach((t) => t.stop()); flujo = null; video.srcObject = null; sigue = null; document.body.classList.remove('con-video'); }
+// El guardián copia a la persona: cuerpo grande en el escenario y la cámara en un cuadrito
+let imita = false, copia: Imitador | null = null, lector: Awaited<ReturnType<typeof crearLector>> | null = null, ladoAntes: 'environment' | 'user' = 'environment', perdido = 0, florece = 0, listoFlor = true, saludo = false, cuadro = { x: 0, y: 0, w: 0, h: 0 };
+const grupoCopia = new THREE.Group(), jardin = new THREE.Group(), manos = [new THREE.Vector3(), new THREE.Vector3()], mano = new THREE.Vector3(); escenaCam.add(grupoCopia, jardin); grupoCopia.visible = jardin.visible = false;
+function acomodarCopia() {
+  const u = H / ALTO, alto = Math.min(innerWidth / 0.88, H * 0.58), pie = H - Math.max(132, H * 0.17); grupoCopia.scale.setScalar(alto / u); grupoCopia.position.set(0, (0.5 - pie / H) * ALTO, 0); jardin.position.copy(grupoCopia.position); jardin.scale.setScalar(alto / u);
+  const w = Math.min(innerWidth * 0.3, 190), v = video.videoWidth && flujo ? tope(video.videoHeight / video.videoWidth, 0.7, 1.34) : 1.34; cuadro = { x: 16, y: 80 + ($('camara').querySelector('header')!.getBoundingClientRect().top - 14), w, h: w * v };
+  const b = document.body.style; b.setProperty('--vx', cuadro.x + 'px'); b.setProperty('--vy', cuadro.y + 'px'); b.setProperty('--vw', cuadro.w + 'px'); b.setProperty('--vh', cuadro.h + 'px');
+  pintarTelon($<HTMLCanvasElement>('telon'), innerWidth, H, innerWidth / 2, pie - alto * 0.52, alto * 0.5);
+}
+const tope = THREE.MathUtils.clamp;
+$('imitar').onclick = async () => {
+  scrollAntes = scrollY; ladoAntes = lado; lado = 'user'; camara = imita = true; $('camara').hidden = false; document.body.classList.add('en-camara', 'imita');
+  if (!copia) {
+    const m = new Titere(F.g3, FOTOS, true).orden(20); copia = new Imitador(m); grupoCopia.add(m.raiz);
+    [[-0.42, 0.1, 0.3], [0.42, 0.1, 0.3], [-0.27, 0.02, 0.2], [0.29, 0.02, 0.21], [-0.55, 0.02, 0.2], [0.56, 0.02, 0.19]].forEach(([x, y, e], i) => { const p = recorte('b2', FOTOS, 172, 156); p.position.set(x, y, 0); p.userData = { e, x }; p.renderOrder = i < 2 ? 15 : 30; jardin.add(p); });
+  }
+  ajustar(); copia.soltar(); florece = 0; perdido = 0; saludo = false; grupoCopia.visible = jardin.visible = true; acomodarCopia(); ritmo.despertar(); ritmo.iniciar(false); decir('Despertando al guardián…');
+  try { await abrir(960, 720); } catch { if (imita) { $('girar').hidden = true; decir('No se pudo abrir la cámara. Dale permiso y vuelve a entrar.'); } return; }
+  if (!imita) return; $('girar').hidden = false; acomodarCopia();
+  try { lector ??= await crearLector(RAIZ); if (imita) decir('Aléjate un poco, hasta que se vean tus brazos'); } catch { if (imita) decir('No se pudo cargar. Revisa tu internet y vuelve a entrar.'); }
+};
+function imitar(dt: number) {
+  const c = copia!, ancho = ALTO * ojo.aspect, l = flujo && lector ? lector(video, espejo) : null;
+  if (l && 'gesto' in l) {
+    if (l.gesto) { if (!c.gesto) { decir(saludo ? '' : '¡Muévete! Levanta los brazos y abre la boca', 5000); saludo = true; pio(200); } c.gesto = l.gesto; perdido = 0; }
+    else if (c.gesto && (perdido += 1) > 8) { c.gesto = null; c.boca = 0; decir('Ponte donde se te vean la cara y los hombros'); }
+  }
+  if (l?.boca !== undefined) c.boca = l.boca;
+  c.actualizar(dt, t); grupoCopia.position.x = c.x * ancho * 0.1; c.t.actualizar(t, dt, c.gesto ? 0 : baile * 0.5, ritmo.fase);
+  // Los dos brazos arriba: florece el piso y llueven hojas
+  const alza = !!c.gesto?.arriba; if (alza && listoFlor) { listoFlor = false; lluviaCam.lanzar(110, grupoCopia.position.x, grupoCopia.position.y + grupoCopia.scale.x, 8, HOJAS); pio(330); setTimeout(() => pio(495), 160); } else if (!alza && florece < 0.4) listoFlor = true;
+  florece += ((alza ? 1 : 0) - florece) * (1 - Math.exp(-(alza ? 6 : 1.1) * dt));
+  jardin.children.forEach((p, i) => { const e = Math.max(0.001, p.userData.e * florece * (1 + Math.sin(t * 3 + i) * 0.05)); p.scale.setScalar(e); p.position.y = e * 0.42; p.rotation.z = Math.sin(t * 1.6 + i * 2) * 0.08 - p.userData.x * 0.4; });
+  // Las manos sueltan hojas cuando se mueven rápido
+  const b = c.t.indices('brazo'), d = c.t.indices('codo'); [[410, 1190], [703, 1155]].forEach(([x, y], i) => { c.t.punto(x, y, [d[i], b[i]], mano); const v = mano.distanceTo(manos[i]) / Math.max(dt, 0.008); if (c.gesto && v > 5 && v < 60) lluviaCam.lanzar(1, mano.x, mano.y, 1.6, HOJAS); manos[i].copy(mano); });
+}
 $('llevar').onclick = async () => {
   scrollAntes = scrollY; camara = true; $('camara').hidden = false; document.body.classList.add('en-camara'); ajustar();
   ritmo.despertar(); ritmo.iniciar(false); decir('Abriendo la cámara…');
   try { await abrir(); $('girar').hidden = false; if (camara) aparecer(); } catch { $('girar').hidden = true; if (camara) decir('No se pudo abrir la cámara, pero puedes jugar en este escenario'); if (camara) { const m = aviso.textContent!; aparecer(); decir(m, 5000); } }
 };
 $('salir').onclick = () => {
-  pedido++; grabador.parar(); apagar(); limpiar(); camara = false; $('camara').hidden = true; document.body.classList.remove('en-camara');
-  if (!conMusica) ritmo.callar(); scrollTo(0, scrollAntes); $('llevar').focus({ preventScroll: true });
+  const volver = imita ? 'imitar' : 'llevar'; pedido++; grabador.parar(); apagar(); limpiar(); camara = false; if (imita) { imita = false; lado = ladoAntes; copia?.soltar(); grupoCopia.visible = jardin.visible = false; decir(''); } $('camara').hidden = true; document.body.classList.remove('en-camara', 'imita');
+  if (!conMusica) ritmo.callar(); scrollTo(0, scrollAntes); $(volver).focus({ preventScroll: true });
 };
-$('girar').onclick = async () => { const antes = lado; lado = lado === 'user' ? 'environment' : 'user'; limpiar(); try { await abrir(); aparecer(); } catch { lado = antes; abrir().catch(() => decir('Se cortó la cámara. Sal y vuelve a entrar.')); } };
+$('girar').onclick = async () => { const antes = lado; lado = lado === 'user' ? 'environment' : 'user'; limpiar(); try { if (imita) { copia!.soltar(); await abrir(960, 720); acomodarCopia(); } else { await abrir(); aparecer(); } } catch { lado = antes; abrir().catch(() => decir('Se cortó la cámara. Sal y vuelve a entrar.')); } };
 function limpiar() { for (const i of invitados) escenaCam.remove(i.g); invitados.length = 0; sigue = null; $('quitar').hidden = true; lluviaCam.limpiar(); }
 $('quitar').onclick = limpiar;
 const encaje = () => { const s = Math.max(innerWidth / video.videoWidth, H / video.videoHeight); return { s, dx: (innerWidth - video.videoWidth * s) / 2, dy: (H - video.videoHeight * s) / 2 }; };
@@ -233,6 +272,11 @@ function invitar(cx: number, cy: number, nuevo = false) {
 const resultado = $<HTMLDialogElement>('resultado'), repetir = $<HTMLVideoElement>('repetir'), retrato = $<HTMLImageElement>('retrato'); let clip: File | null = null, url = '';
 function componer(x: CanvasRenderingContext2D) {
   const { width: w, height: h } = x.canvas, k = w / innerWidth;
+  if (imita) {
+    const { x: a, y: b, w: c, h: d } = cuadro; x.drawImage($<HTMLCanvasElement>('telon'), 0, 0, w, h); x.drawImage(lienzo, 0, 0, w, h);
+    if (flujo && video.videoWidth) { const s = Math.max(c / video.videoWidth, d / video.videoHeight) * k; x.save(); x.beginPath(); x.roundRect(a * k, b * k, c * k, d * k, 18 * k); x.strokeStyle = '#fff1d6'; x.lineWidth = 8 * k; x.stroke(); x.clip(); x.translate((a + c / 2) * k, (b + d / 2) * k); if (espejo) x.scale(-1, 1); x.drawImage(video, (-video.videoWidth / 2) * s, (-video.videoHeight / 2) * s, video.videoWidth * s, video.videoHeight * s); x.restore(); }
+    return;
+  }
   if (flujo && video.videoWidth) { const { s, dx, dy } = encaje(); x.save(); if (espejo) { x.translate(w, 0); x.scale(-1, 1); } x.drawImage(video, dx * k, dy * k, video.videoWidth * s * k, video.videoHeight * s * k); x.restore(); }
   else { x.fillStyle = '#0f8073'; x.fillRect(0, 0, w, h); }
   x.drawImage(lienzo, 0, 0, w, h);
@@ -275,7 +319,6 @@ new IntersectionObserver(async (e, o) => {
     botones[0][i].firstElementChild!.replaceWith(g); botones[1][i].append(c); await new Promise((k) => setTimeout(k, 30));
   } catch { /* queda el color del marco */ }
 }, { rootMargin: '80%' }).observe($('fotos'));
-$('ir-fotos').onclick = () => $('fotos').scrollIntoView({ behavior: quieto ? 'auto' : 'smooth' });
 async function ponerMarco(i: number) {
   const yo = ++vaMarco; marco = i; $('cab-nombre').textContent = MARCOS[i].nombre; botones[1].forEach((b, k) => b.setAttribute('aria-pressed', String(k === i)));
   try { const h = await hacerMarco(MARCOS[i], FOTOS, ANCHO_FOTO); if (yo === vaMarco) hoja = h; } catch { if (yo === vaMarco) avisoCab.textContent = 'No se pudo cargar el marco. Revisa tu internet y tócalo otra vez.'; }
@@ -331,6 +374,10 @@ esc.addEventListener('pointermove', (e) => {
   const p = otro ? 0.5 : 1; mueve.x += (e.clientX - d.x) * k * p; mueve.y += (e.clientY - d.y) * k * p; d.x = e.clientX; d.y = e.clientY;
 });
 
+/** En la página, el guardián muestra qué se puede hacer. */
+const POSES = [[0.1, 0, -0.1, 0, 0], [2.7, 0.2, -2.7, -0.2, 0], [1.5, 0, -1.5, 0, 0.12], [1.3, 1.4, -1.3, -1.4, -0.12], [0.6, -1.9, -0.6, 1.9, 0], [2.4, 0.5, -0.2, 0, 0.15], [0.2, 0, -2.4, -0.5, -0.15]], pasoPose = [0, 0, 0, 0, 0], miHueso = [...[0, 1].flatMap((i) => [A.guia.t.indices('brazo')[i], A.guia.t.indices('codo')[i]]), A.guia.t.indices('cabeza')[0]];
+function mostrarPoses() { const q = POSES[Math.floor(t / 1.5) % POSES.length]; q.forEach((a, i) => { pasoPose[i] += (a - pasoPose[i]) * 0.11; A.guia.t.fijo.set(miHueso[i], pasoPose[i] + Math.sin(t * 2.2 + i) * 0.03); }); }
+
 // ---------- Bucle ----------
 const rebote = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : 2 ** (-9 * x) * Math.sin((x * 9 - 0.75) * 2.094) + 1);
 let antes = performance.now(), t = 0, baile = 0, ola = -1;
@@ -343,6 +390,7 @@ render.setAnimationLoop((ms) => {
   if (cabina) { pintarCabina(); return; }
   if (camara) {
     ojo.position.y = 0;
+    if (imita) imitar(dt);
     if (flujo && sigue && video.readyState > 1 && video.currentTime !== ultimoVideo) {
       ultimoVideo = video.currentTime; seguidor.leer(video); const p = seguidor.seguir();
       if (p) { const s = aPantalla(p.x, p.y), dx = s.x - sigue.x, dy = s.y - sigue.y; for (const i of invitados) { i.x += dx; i.y += dy; } sigue = s; }
@@ -365,6 +413,7 @@ render.setAnimationLoop((ms) => {
     a.t.mira.x += (mirada.x - a.t.mira.x) * dt * 3; a.t.mira.y += (mirada.y - a.t.mira.y) * dt * 3;
     a.t.actualizar(t, dt, a.sec === 'fiesta' ? Math.max(baile, 0.22) : baile * 0.8, ritmo.activo ? fase : t * 1.1);
   }
+  if (A.guia.visible && !quieto) mostrarPoses();
   if (A.curiosa.visible || A.trepadora.visible || A.dormilona.visible) monte.actualizar(dt, quieto);
   if (A.rosada.visible || A.semillera.visible) juego.actualizar(dt, quieto);
   if (A.mayor.visible) taller.actualizar(dt, quieto);
