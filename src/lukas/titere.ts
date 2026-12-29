@@ -1,0 +1,151 @@
+import * as THREE from 'three';
+
+type P2 = [number, number];
+/** Hueso: gira alrededor de p lo que esté cerca del segmento a-b. Todo en píxeles de la foto original. */
+export interface Hueso { n: string; p: P2; a: P2; b: P2; r: number; curva?: number; k?: number }
+export interface Ficha {
+  id: string; nombre: string;
+  /** Recorte dentro de la foto original. */
+  x: number; y: number; w: number; h: number;
+  /** Punto de apoyo: ahí queda el origen del títere. */
+  base: P2;
+  /** En orden: primero los hijos (orejas), luego los padres (cabeza). */
+  huesos: Hueso[];
+  ojos?: [number, number, number, number][];
+  /** Tono del párpado; si falta, se toma la piel de encima del ojo. */
+  parpado?: string;
+  /** Cómo reacciona al tocarlo. */
+  gracia: 'salto' | 'vuelta' | 'saludo' | 'trepar' | 'columpio';
+  tono: number; relieve?: number;
+}
+const MAX = 8, cargador = new THREE.TextureLoader();
+const textura = (url: string) => { const t = cargador.load(url); t.colorSpace = THREE.NoColorSpace; t.anisotropy = 4; return t; };
+const memoria = new Map<string, { color: THREE.Texture; z: THREE.Texture }>();
+
+const VERTICE = `
+  uniform sampler2D mapaZ; uniform vec4 uP[${MAX}], uC[${MAX}]; uniform float uR[${MAX}]; uniform int uN;
+  uniform vec2 uTam, uBase, uResp; uniform float uLado, uRelieve; varying vec2 vUv;
+  void main(){ vUv=uv; vec2 p=vec2(uv.x,1.-uv.y)*uTam, q=p;
+    for(int i=0;i<${MAX};i++){ if(i>=uN) break;
+      vec2 a=uC[i].xy, ab=uC[i].zw-a; float t=clamp(dot(p-a,ab)/max(dot(ab,ab),1.),0.,1.);
+      float w=1.-smoothstep(uR[i]*.6,uR[i]*1.4,distance(p,a+ab*t)), g=uP[i].z*w*mix(1.,t*t*1.6+t*.2,uP[i].w), c=cos(g), s=sin(g);
+      q=mat2(c,s,-s,c)*(q-uP[i].xy)+uP[i].xy; }
+    float alto=(uBase.y-q.y)/uTam.y;
+    q.x+=uLado*alto*uTam.y; q=(q-uBase)*uResp+uBase;
+    vec3 v=vec3((q.x-uBase.x)/uTam.y,(uBase.y-q.y)/uTam.y,(texture2D(mapaZ,uv).r-.5)*uRelieve);
+    gl_Position=projectionMatrix*modelViewMatrix*vec4(v,1.); }`;
+const PIXEL = `
+  uniform sampler2D mapa, mapaZ; uniform vec2 uTam, uLuz; uniform vec4 uOjo[2]; uniform float uParp, uBrillo; uniform vec4 uParpado; varying vec2 vUv;
+  void main(){ vec4 c=texture2D(mapa,vUv); vec2 p=vec2(vUv.x,1.-vUv.y)*uTam;
+    for(int i=0;i<2;i++){ vec4 o=uOjo[i]; if(o.z<=0.) continue; vec2 e=(p-o.xy)/o.zw; float d=dot(e,e), l=-1.+2.1*uParp;
+      if(d<1.){ float borde=l*sqrt(max(0.,1.-e.x*e.x));
+        if(e.y<borde){ vec2 s=p-vec2(0.,o.w*(1.55+.5*e.y)); vec4 piel=mix(texture2D(mapa,vec2(s.x/uTam.x,1.-s.y/uTam.y)),vec4(uParpado.rgb*(1.12-.3*e.y*e.y),1.),uParpado.a);
+          float raya=smoothstep(.34,.0,borde-e.y); c.rgb=mix(c.rgb,mix(piel.rgb,piel.rgb*.25,raya),smoothstep(1.,.8,d)); } } }
+    vec2 k=vec2(.012,.012*uTam.x/uTam.y); float gx=texture2D(mapaZ,vUv+vec2(k.x,0.)).r-texture2D(mapaZ,vUv-vec2(k.x,0.)).r, gy=texture2D(mapaZ,vUv+vec2(0.,k.y)).r-texture2D(mapaZ,vUv-vec2(0.,k.y)).r;
+    float luz=clamp(-dot(vec2(gx,gy),uLuz)*1.5,-.2,.32);
+    c.rgb=c.rgb*(1.04+luz)+uBrillo*.25; if(c.a<.02) discard; gl_FragColor=c; }`;
+
+/** Un muñequito recortado de la foto, con relieve, huesos blandos, parpadeo y luz propia. */
+export class Titere {
+  raiz = new THREE.Group();
+  malla: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
+  sombra: THREE.Mesh;
+  /** Hacia dónde mira, de -1 a 1. */
+  mira = { x: 0, y: 0 };
+  accion = 99; empuje = 0;
+  private u: Record<string, THREE.IUniform>; private semilla = Math.random() * 50;
+  private parp = 2 + Math.random() * 3; private oreja = 1 + Math.random() * 3; private tocada = 99;
+
+  constructor(public f: Ficha, base: string, private quieto = false) {
+    let m = memoria.get(f.id);
+    if (!m) { m = { color: textura(`${base}${f.id}.webp`), z: textura(`${base}${f.id}-z.webp`) }; memoria.set(f.id, m); }
+    const V = (n: number) => Array.from({ length: n }, () => new THREE.Vector4());
+    this.u = {
+      mapa: { value: m.color }, mapaZ: { value: m.z }, uP: { value: V(MAX) }, uC: { value: V(MAX) }, uR: { value: new Array(MAX).fill(1) }, uN: { value: f.huesos.length },
+      uTam: { value: new THREE.Vector2(f.w, f.h) }, uBase: { value: new THREE.Vector2(f.base[0] - f.x, f.base[1] - f.y) }, uResp: { value: new THREE.Vector2(1, 1) },
+      uLado: { value: 0 }, uRelieve: { value: f.relieve ?? 0.28 }, uLuz: { value: new THREE.Vector2(0.6, 1) }, uOjo: { value: V(2) }, uParp: { value: 0 }, uBrillo: { value: 0 }, uParpado: { value: new THREE.Vector4() },
+    };
+    if (f.parpado) { const n = parseInt(f.parpado.slice(1), 16); this.u.uParpado.value.set((n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255, 1); }
+    f.huesos.forEach((h, i) => {
+      this.u.uP.value[i].set(h.p[0] - f.x, h.p[1] - f.y, 0, h.curva ?? 0);
+      this.u.uC.value[i].set(h.a[0] - f.x, h.a[1] - f.y, h.b[0] - f.x, h.b[1] - f.y); this.u.uR.value[i] = h.r;
+    });
+    f.ojos?.forEach((o, i) => this.u.uOjo.value[i].set(o[0] - f.x, o[1] - f.y, o[2], o[3]));
+    this.malla = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 36, 52), new THREE.ShaderMaterial({ uniforms: this.u, vertexShader: VERTICE, fragmentShader: PIXEL, transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide }));
+    this.malla.frustumCulled = false;
+    this.sombra = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.2), new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, depthTest: false, uniforms: { a: { value: 0.4 } }, vertexShader: 'varying vec2 v;void main(){v=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+      fragmentShader: 'varying vec2 v;uniform float a;void main(){gl_FragColor=vec4(.12,.03,.12,a*pow(max(0.,1.-dot(v,v)),1.3));}',
+    }));
+    this.sombra.scale.x = (f.w / f.h) * 0.95; this.sombra.scale.y = this.sombra.scale.x;
+    this.raiz.add(this.sombra, this.malla);
+  }
+  orden(n: number) { this.sombra.renderOrder = n; this.malla.renderOrder = n + 1; return this; }
+  tocar() { if (this.accion > 1.1) this.accion = 0; this.tocada = 0; this.empuje = Math.min(1.6, this.empuje + 0.9); }
+  /** ¿El rayo toca al muñequito? Con algo de margen, para dedos. */
+  toca(r: THREE.Ray) {
+    const m = this.malla, p = new THREE.Vector3(), plano = new THREE.Plane(new THREE.Vector3(0, 0, 1), -m.getWorldPosition(p).z);
+    if (!r.intersectPlane(plano, p)) return false;
+    m.worldToLocal(p);
+    const bx = (this.f.base[0] - this.f.x) / this.f.h, by = (this.f.base[1] - this.f.y) / this.f.h, W = this.f.w / this.f.h;
+    const u = (p.x + bx) / W, v = (by - p.y);
+    return Math.hypot((u - 0.5) * 2, (v - 0.5) * 2) < 1.12;
+  }
+  /** baile: 0 a 1. fase: golpes de la canción, los pares son los fuertes. */
+  actualizar(t: number, dt: number, baile: number, fase: number) {
+    const s = this.semilla, T = t + s, g = this.f.gracia, a = this.accion += dt; this.tocada += dt;
+    const golpe = Math.exp(-5 * (fase - Math.floor(fase))) * baile, mece = Math.sin(fase * Math.PI) * baile, calma = this.quieto ? 0.35 : 1;
+    this.empuje *= Math.exp(-dt * 0.7);
+    if ((this.parp -= dt) < -0.16) this.parp = 1.6 + Math.random() * 3.5;
+    if ((this.oreja -= dt) < -0.5) this.oreja = 1.5 + Math.random() * 4;
+    const tic = this.oreja < 0 ? Math.sin(this.oreja * 25) * 0.28 : 0;
+    this.u.uParp.value = this.parp < 0 ? Math.sin((-this.parp / 0.16) * Math.PI) : this.tocada < 0.5 ? Math.sin((this.tocada / 0.5) * Math.PI) * 0.9 : 0;
+
+    const onda = a < 1.4 ? Math.sin(a * 17) * Math.sin((a / 1.4) * Math.PI) : 0;
+    this.f.huesos.forEach((h, i) => {
+      const k = h.k ?? 1, n = h.n; let ang = 0;
+      if (n === 'cabeza') ang = Math.sin(T * 0.9) * 0.045 * calma + mece * 0.13 + golpe * 0.05 + this.mira.x * 0.07 + onda * 0.08;
+      else if (n === 'oreja') ang = tic + Math.sin(T * 1.3 + i) * 0.04 + golpe * 0.22 + onda * 0.25;
+      else if (n === 'cola') ang = Math.sin(T * 1.6) * 0.3 * calma + Math.sin(fase * Math.PI - 0.8) * baile * 0.45 + onda * 0.5;
+      else if (n === 'brazo') ang = Math.sin(T * 1.1 + i * 1.7) * 0.06 * calma + Math.sin(fase * Math.PI + i * 2) * baile * 0.22 + onda * 0.34;
+      else if (n === 'pierna') ang = Math.sin(T * 1.2 + i * 2.1) * 0.07 * calma + Math.sin(fase * Math.PI + i * 2.4) * baile * 0.22 + onda * 0.2;
+      else if (n === 'falda') ang = Math.sin(T * 0.8) * 0.02 + mece * 0.09 + onda * 0.05;
+      this.u.uP.value[i].z = ang * k;
+    });
+    // Aplastar y estirar: le quita lo tieso al salto
+    let y = 0, est = 0, giro = 0, yaw = this.mira.x * 0.32 + Math.sin(T * 0.6) * 0.14 * calma + mece * 0.2, x = 0;
+    if (a < 1.1) {
+      const f = a / 1.1;
+      if (g === 'salto' || g === 'vuelta') {
+        const v = Math.min(1, Math.max(0, (f - 0.16) / 0.6));
+        y = Math.sin(v * Math.PI) * (g === 'salto' ? 0.42 : 0.55);
+        est = f < 0.16 ? -Math.sin((f / 0.16) * Math.PI) * 0.16 : f > 0.76 ? -Math.sin(((f - 0.76) / 0.24) * Math.PI) * 0.13 : Math.sin(v * Math.PI) * 0.08;
+        if (g === 'vuelta') giro = -(v * v * (3 - 2 * v)) * Math.PI * 2;
+      } else if (g === 'saludo') est = Math.sin(f * Math.PI * 3) * 0.03 * (1 - f);
+    }
+    if (g === 'trepar' && a < 2.6) { // sale corriendo por el tronco y vuelve
+      const f = a / 2.6; y = f < 0.4 ? (f / 0.4) ** 2 * 1.7 : f < 0.6 ? 1.7 : (1 - (f - 0.6) / 0.4) ** 2 * 1.7;
+      x = Math.sin(a * 22) * 0.025; est = Math.sin(a * 22) * 0.05;
+    }
+    y += Math.abs(Math.sin(fase * Math.PI)) * 0.06 * baile;
+    const res = Math.sin(T * 1.7) * 0.012 * calma - golpe * 0.045 + est;
+    this.u.uResp.value.set(1 - res * 0.7, 1 + res);
+    this.u.uLado.value = Math.sin(T * 0.7) * 0.012 * calma + mece * 0.075;
+    this.u.uLuz.value.set(0.5 + this.mira.x * 1.2 + Math.sin(T * 0.5) * 0.4, 0.9 + this.mira.y);
+    this.u.uBrillo.value = this.tocada < 0.3 ? 1 - this.tocada / 0.3 : 0;
+    this.malla.rotation.set(-this.mira.y * 0.14, yaw, 0);
+    if (giro) { const c = 0.45; this.malla.position.set(Math.sin(giro) * c + x, y + c - Math.cos(giro) * c, 0); this.malla.rotation.z = giro; }
+    else this.malla.position.set(x, y, 0);
+    this.sombra.scale.x = (this.f.w / this.f.h) * 0.95 * (1 - Math.min(0.6, y * 0.7)); ((this.sombra.material as THREE.ShaderMaterial).uniforms.a.value) = 0.42 * (1 - Math.min(0.8, y));
+  }
+}
+
+/** Recorte sin huesos: rama, plantas. */
+export function recorte(id: string, base: string, w: number, h: number) {
+  const t = textura(`${base}${id}.webp`);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w / h, 1), new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, depthTest: false, uniforms: { m: { value: t } }, side: THREE.DoubleSide,
+    vertexShader: 'varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'uniform sampler2D m;varying vec2 v;void main(){gl_FragColor=texture2D(m,v);if(gl_FragColor.a<.02)discard;}',
+  }));
+  return m;
+}

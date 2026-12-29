@@ -9,11 +9,13 @@ export class Ritmo {
   private fuente?: AudioBufferSourceNode; private llegada?: AudioBufferSourceNode;
   private t0 = 0; private conAudio = false; private guardada = 0;
   activo = false; mudo = false;
+  /** raiz: carpeta donde vive la app; las páginas en subcarpetas la indican. */
+  constructor(private raiz = document.baseURI) {}
   private grabacion?: MediaStreamAudioDestinationNode;
 
   /** Baja la canción por adelantado, sin sonar todavía. */
   precargar() {
-    this.archivo ??= fetch(new URL(CANCION.archivo, document.baseURI)).then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.arrayBuffer(); });
+    this.archivo ??= fetch(new URL(CANCION.archivo, this.raiz)).then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.arrayBuffer(); });
     this.archivo.catch(() => { this.archivo = undefined; });
     return this.archivo;
   }

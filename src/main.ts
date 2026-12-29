@@ -11,6 +11,8 @@ import { Seguidor } from './seguidor';
 import { CANCION } from './musica';
 import { Ritmo } from './ritmo';
 import { Grabador } from './grabador';
+import { Pintica } from './espectaculos/pintica';
+import { crearCaras } from './cara';
 import { crearDetector, enEspanol, type Caja } from './detector';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -46,7 +48,7 @@ let clase = '', perdido = 0;
 
 function aparecer(x: number, y: number, tam: number, texto: string) {
   Object.assign(meta, { x, y, tam }); Object.assign(ancla, meta);
-  if (!hechos.has(elegida)) hechos.set(elegida, ESCENAS[elegida].crear());
+  if (!hechos.has(elegida)) hechos.set(elegida, ESCENAS[elegida].crear!());
   raiz.clear(); show = hechos.get(elegida)!; raiz.add(show.grupo);
   tShow = 0; saliendo = 0; perdido = 0; llego = false;
   document.body.dataset.activo = '';
@@ -72,6 +74,7 @@ function buscar() {
   if (show && !saliendo) saliendo = 0.001;
   clase = ''; candidata = null; quieto = null;
   delete document.body.dataset.activo;
+  if (enCara()) { aviso.textContent = verCaras ? 'Pon tu cara frente a la cámara' : 'Preparando las pinturas…'; return; }
   aviso.textContent = vista === 'camara' ? 'Apunta a algo y quédate quieto' : 'Toca la pantalla para soltar la fiesta';
 }
 const aMundo = (x: number, y: number) => ({ x: (x / innerWidth - 0.5) * ancho(), y: (0.5 - y / innerHeight) * ALTO });
@@ -162,12 +165,72 @@ function mirar(ms: number, dt: number) {
   }
 }
 
+// ---------- La pintica: pintura y penacho sobre las caras ----------
+const enCara = () => vista === 'camara' && !!ESCENAS[elegida].cara;
+const pintica = new Pintica(video); mundo.add(pintica.grupo);
+pintica.alAbrirBoca = (x, y) => { confeti.lanzar(90, x, y, 9, ESCENAS[elegida].confeti); ritmo.golpear(); };
+let verCaras: Awaited<ReturnType<typeof crearCaras>> | null = null, cargaCaras: Promise<void> | null = null, sinCara = 0, pintando = false, ultimaCara = 0;
+const cargarCaras = () => cargaCaras ??= crearCaras().then((d) => { verCaras = d; }, (e) => { cargaCaras = null; throw e; });
+function mirarCaras(ms: number, dt: number) {
+  if (verCaras && video.videoWidth && video.readyState > 1 && video.currentTime !== ultimoVideo && ms - ultimaCara > 30) {
+    ultimaCara = ms; ultimoVideo = video.currentTime;
+    const { s } = encaje(), u = ALTO / innerHeight, W = video.videoWidth, V = video.videoHeight;
+    const caras = verCaras(video, ms).map((n) => n.map((p) => {
+      // La profundidad acerca o aleja el punto: se compensa para que caiga justo sobre la cara
+      const q = aPantalla(p.x * W, p.y * V), m = aMundo(q.x, q.y), z = -p.z * W * s * u, k = (DIST - z) / DIST;
+      return { x: m.x * k, y: m.y * k, z };
+    }));
+    pintica.recibir(caras, new THREE.Vector4(innerWidth / (W * s), innerHeight / (V * s), espejo ? 1 : 0, 0));
+  }
+  sinCara = pintica.hay ? 0 : sinCara + dt;
+  if (pintica.hay && !pintando) {
+    pintando = true; document.body.dataset.activo = ''; ritmo.iniciar(false); letrero.limpiar();
+    letrero.mostrar(ESCENAS[elegida].letrero, ancho(), ALTO * 0.33);
+    decir('Toca para cambiar de pinta. Abre la boca y mira qué pasa', 5000);
+  }
+  if (pintando && sinCara > 2.5) { pintando = false; buscar(); }
+}
+let ladoAntes: 'environment' | 'user' | null = null;
+async function entrarPintica() {
+  show = null; raiz.clear(); saliendo = 0; letrero.limpiar(); pintando = false; pintica.limpiar(); sinCara = 0;
+  const era = vista;
+  try {
+    if (vista !== 'camara' || lado !== 'user') {
+      ladoAntes = lado; lado = 'user';
+      if (!(await abrirCamara())) return;
+      if (vista === 'inicio') { apagarCamara(); return; } // salió mientras se abría
+    }
+    if (!enCara()) entrar('camara'); else buscar();
+  } catch (e) {
+    lado = ladoAntes ?? lado; ladoAntes = null; elegir(0, false);
+    if (era === 'camara') await abrirCamara().catch(() => {}); else apagarCamara();
+    buscar(); decir(mensajeError(e), 6000); return;
+  }
+  try { await cargarCaras(); if (enCara() && !pintando) buscar(); }
+  catch (e) { console.warn('Sin pintica:', e); if (enCara()) aviso.textContent = 'No se pudo cargar la pintica. Revisa tu internet y toca otra vez el botón.'; }
+}
+async function salirPintica() {
+  pintica.limpiar(); pintando = false; letrero.limpiar();
+  if (ladoAntes && ladoAntes !== lado) { lado = ladoAntes; await abrirCamara().catch((e) => decir(mensajeError(e), 6000)); }
+  ladoAntes = null;
+}
+function elegir(i: number, arrancar = true) {
+  const antes = ESCENAS[elegida]; elegida = i;
+  [...$('escenas').children].forEach((h, j) => h.setAttribute('aria-pressed', String(i === j)));
+  if (!arrancar) return;
+  if (ESCENAS[i].cara) { ritmo.despertar(); void entrarPintica(); return; }
+  if (antes.cara) { void salirPintica(); buscar(); cargarDetector(); }
+  if (show && !saliendo) aparecer(meta.x, meta.y, meta.tam, '');
+  else if (vista === 'demo') aparecer(innerWidth / 2, innerHeight * 0.46, 220, '');
+}
+
 // ---------- Botones ----------
 function entrar(v: Vista) {
   vista = v; document.body.dataset.vista = v; portada.grupo.visible = v === 'inicio';
   grabador.parar(); ritmo.reiniciar();
   confeti.limpiar(); letrero.limpiar(); raiz.clear(); show = null; saliendo = 0;
-  if (v === 'inicio') { apagarCamara(); pedido++; delete document.body.dataset.activo; } else buscar();
+  pintica.limpiar(); pintando = false;
+  if (v === 'inicio') { if (ESCENAS[elegida].cara) { elegir(0, false); lado = ladoAntes ?? lado; ladoAntes = null; } apagarCamara(); pedido++; delete document.body.dataset.activo; } else buscar();
 }
 $('abrir').onclick = async () => {
   ritmo.despertar();
@@ -199,6 +262,10 @@ $('girar').onclick = async () => {
 lienzo.addEventListener('pointerup', (e) => {
   if (vista === 'inicio') return;
   ritmo.despertar();
+  if (enCara()) {
+    if (pintando) { pintica.siguiente(); ritmo.golpear(); const p = aMundo(e.clientX, e.clientY); confeti.lanzar(60, p.x, p.y, 7, ESCENAS[elegida].confeti); decir(pintica.nombre, 1800); }
+    return;
+  }
   if (show?.tocar && !saliendo && llego) {
     const a = aMundo(e.clientX, e.clientY), s = raiz.scale.x;
     if (Math.hypot(a.x - raiz.position.x, a.y - raiz.position.y - 0.4 * s) < 1.7 * s) {
@@ -219,11 +286,8 @@ $('escenas').append(...ESCENAS.map((e, i) => {
   b.textContent = e.nombre; b.style.setProperty('--c', e.color); b.style.setProperty('--t', e.texto);
   b.setAttribute('aria-pressed', String(i === 0));
   b.onclick = () => {
-    elegida = i;
-    [...$('escenas').children].forEach((h, j) => h.setAttribute('aria-pressed', String(i === j)));
+    elegir(i);
     b.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
-    if (show && !saliendo) aparecer(meta.x, meta.y, meta.tam, '');
-    else if (vista === 'demo') aparecer(innerWidth / 2, innerHeight * 0.46, 220, '');
   };
   return b;
 }));
@@ -299,7 +363,10 @@ render.setAnimationLoop((ms) => {
     portada.grupo.scale.setScalar(lado ? Math.min(1.45, ancho() / 9.5) : Math.min(1.1, ancho() / 5));
     confeti.llover(dt, ancho(), ALTO, ESCENAS[0].confeti, 8);
   }
-  if (vista === 'camara') mirar(ms, dt);
+  if (enCara()) {
+    mirarCaras(ms, dt); pintica.actualizar(t, dt, ritmo.fase);
+    if (pintando) confeti.llover(dt, ancho() * 1.2, ALTO, ESCENAS[elegida].confeti, ESCENAS[elegida].lluvia);
+  } else if (vista === 'camara') mirar(ms, dt);
   if (show) {
     tShow += real; show.actualizar(tShow, dt, ritmo.fase);
     const k = 1 - Math.exp(-14 * dt);

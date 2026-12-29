@@ -17,7 +17,9 @@ export interface Escena {
   lluvia: number;
   /** El personaje llega volando; el letrero y el confeti esperan a que aterrice. */
   vuela?: boolean;
-  crear(): Espectaculo;
+  /** En vez de aparecer sobre un objeto, se pinta sobre las caras. */
+  cara?: boolean;
+  crear?(): Espectaculo;
 }
 export const limitar = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 export const suave = (x: number) => { x = limitar(x); return x * x * (3 - 2 * x); };

@@ -10,8 +10,10 @@
     "preview": "vite preview --host"
   },
   "dependencies": {
+    "@fontsource-variable/figtree": "^6.0.0",
     "@fontsource-variable/outfit": "^6.0.0",
     "@fontsource/bowlby-one": "^6.0.0",
+    "@fontsource/caprasimo": "^6.0.0",
     "@mediapipe/tasks-vision": "^1.5.0",
     "three": "^0.188.0"
   },

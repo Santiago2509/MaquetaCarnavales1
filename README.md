@@ -38,3 +38,14 @@ Para agregar una escena, crea un archivo en `src/espectaculos/` que devuelva `{ 
 ```bash
 ffmpeg -i original.mp3 -t 198.312 -af "afade=t=out:st=196.3:d=2,volume=-1.5dB" -ac 1 -ar 44100 -b:a 112k public/musica/un-pasito-de-carnaval.mp3
 ```
+
+## La pintica
+
+Escena de la página principal que pinta la cara con la cámara frontal (hasta 4 caras). Los diseños están en `src/espectaculos/pintica.ts`; la malla de la cara (`src/malla-cara.json`) y el modelo (`public/models/face_landmarker.task`) son de MediaPipe. El video no sale del celular.
+
+## Página /lukas
+
+Otra página, con su propio diseño, donde se juega con los muñequitos de la maqueta.
+
+- `lukas/index.html` y `src/lukas/`: la página. `titere.ts` anima cada foto recortada con huesos; `reparto.ts` dice dónde está cada hueso; `fondos.ts` es el decorado.
+- `public/lukas/`: recortes (`nombre.webp`) y su relieve (`nombre-z.webp`).
