@@ -136,9 +136,16 @@ export class Titere {
       else if (n === 'pierna' || n === 'apoyo') ang = Math.sin(T * 1.2 + i * 2.1) * 0.07 * calma + Math.sin(fase * Math.PI + i * 2.4) * baile * 0.22 + onda * 0.2;
       else if (n === 'codo') ang = Math.sin(T * 1.2 + i) * 0.05 * calma + onda * 0.3;
       else if (n === 'cria') ang = Math.sin(T * 1.4) * 0.06 * calma + mece * 0.12;
+      else if (n === 'torso') ang = Math.sin(T * 0.8) * 0.02 * calma + mece * 0.07;
       const tope = n === 'cabeza' ? (this.f.id[0] === 'w' ? 0.1 : 0.2) : n === 'apoyo' ? 0.2 : 0.75;
-      this.u.uP.value[i].z = this.fijo.get(i) ?? THREE.MathUtils.clamp(ang * k + (this.pose[n] ?? 0), -tope, tope); if (n === 'cabeza') this.tocado.rotation.z = -this.u.uP.value[i].z;
+      this.u.uP.value[i].z = this.fijo.get(i) ?? THREE.MathUtils.clamp(ang * k + (this.pose[n] ?? 0), -tope, tope);
     });
+    // Los adornos de la cabeza siguen también a la cintura, si la tiene
+    const P = this.u.uP.value as THREE.Vector4[], ic = this.huesos.findIndex((h) => h.n === 'cabeza'), it = this.huesos.findIndex((h) => h.n === 'torso');
+    if (ic >= 0) {
+      let gira = P[ic].z; if (it >= 0) { gira += P[it].z; const B = this.u.uBase.value, c = Math.cos(P[it].z), z = Math.sin(P[it].z), dx = P[ic].x - P[it].x, dy = P[ic].y - P[it].y; this.tocado.position.set((c * dx - z * dy + P[it].x - B.x) / this.f.h, (B.y - (z * dx + c * dy + P[it].y)) / this.f.h, 0); }
+      this.tocado.rotation.z = -gira;
+    }
     // Aplastar y estirar: le quita lo tieso al salto
     let y = 0, est = 0, giro = 0, yaw = this.mira.x * 0.32 + Math.sin(T * 0.6) * 0.14 * calma + mece * 0.2, x = 0;
     if (a < 1.1) {

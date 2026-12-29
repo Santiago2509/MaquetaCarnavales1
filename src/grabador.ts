@@ -3,12 +3,14 @@ const TIPOS = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4', 'video/web
 
 /** Junta cámara, animación y música en un solo video. */
 export class Grabador {
+  constructor(private duracion = DURACION) {}
   lienzo = document.createElement('canvas');
   ctx = this.lienzo.getContext('2d', { alpha: false })!;
   private rec: MediaRecorder | null = null; private inicio = 0; private pistas: MediaStreamTrack[] = [];
   static disponible = () => typeof MediaRecorder !== 'undefined' && !!HTMLCanvasElement.prototype.captureStream;
   get activo() { return !!this.rec; }
-  get avance() { return this.rec ? Math.min(1, (performance.now() - this.inicio) / 1000 / DURACION) : 0; }
+  get segundos() { return this.rec ? Math.floor((performance.now() - this.inicio) / 1000) : 0; }
+  get avance() { return this.rec ? Math.min(1, (performance.now() - this.inicio) / 1000 / this.duracion) : 0; }
 
   empezar(ancho: number, alto: number, audio: MediaStreamTrack | null, listo: (v: File | null) => void) {
     const w = 720, h = Math.round((w * alto) / ancho / 2) * 2, k = Math.min(1, 1600 / h);

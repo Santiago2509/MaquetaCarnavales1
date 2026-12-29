@@ -77,7 +77,8 @@ body.en-camara.con-video #video{display:block}
 #elenco img{width:100%;height:100%;object-fit:contain;display:block;pointer-events:none}
 #mandos{display:grid;grid-template-columns:repeat(3,84px);place-items:center;gap:14px}
 #foto{width:56px;height:56px;border-radius:50%;background:none;border:4px solid #fff;padding:4px}#foto span{display:block;height:100%;border-radius:50%;background:#fff}
-#grabar{--p:0;width:80px;height:80px;border-radius:50%;padding:7px;background:conic-gradient(var(--sol) calc(var(--p)*360deg),#fff 0)}
+#grabar{--p:0;position:relative;width:80px;height:80px;border-radius:50%;padding:7px;background:conic-gradient(var(--sol) calc(var(--p)*360deg),#fff 0)}
+#tiempo{display:none;position:absolute;left:50%;bottom:calc(100% + 10px);translate:-50%;padding:4px 12px;border-radius:12px;background:var(--ciruela);color:var(--crema);font-size:16px;line-height:1.3;font-variant-numeric:tabular-nums;white-space:nowrap}#grabar.va #tiempo{display:block}
 #grabar span{display:grid;place-items:center;height:100%;border-radius:50%;background:var(--ciruela)}
 #grabar span::before{content:'';width:44px;height:44px;border-radius:50%;background:#ff3d4d;transition:.2s}#grabar.va span::before{width:25px;height:25px;border-radius:7px}
 .tacha,[aria-pressed=true] .ondas{display:none}[aria-pressed=true] .tacha{display:block}
