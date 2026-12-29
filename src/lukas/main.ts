@@ -299,7 +299,7 @@ function armar(l: HTMLCanvasElement, W: number) {
   const v = propia ?? (flujo && video.videoWidth ? video : null);
   if (v) {
     // La foto propia nunca deja huecos vacíos
-    const a = v === video ? video.videoWidth : (v as ImageBitmap).width, b = v === video ? video.videoHeight : (v as ImageBitmap).height, pleno = MARCOS[marco].id === 'arbol' || MARCOS[marco].id === 'grupo';
+    const a = v === video ? video.videoWidth : (v as ImageBitmap).width, b = v === video ? video.videoHeight : (v as ImageBitmap).height, pleno = w > 990 || MARCOS[marco].id === 'arbol';
     const s = Math.max(w / a, h / b, pleno ? 1000 / a : 0) * k * (propia ? mueve.z : 1);
     if (propia) { const mx = Math.max(0, (a * s / k - w) / 2), my = Math.max(0, (b * s / k - h) / 2); mueve.x = Math.min(mx, Math.max(-mx, mueve.x)); mueve.y = Math.min(my, Math.max(-my, mueve.y)); }
     const X = (x + w / 2) * k + (propia ? mueve.x * k : 0), Y = (y + h / 2) * k + (propia ? mueve.y * k : 0);

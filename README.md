@@ -47,5 +47,5 @@ Escena de la página principal que pinta la cara con la cámara frontal (hasta 4
 
 Otra página, con su propio diseño, donde se juega con los muñequitos de la maqueta.
 
-- `lukas/index.html` y `src/lukas/`: la página. `titere.ts` anima cada foto recortada con huesos; `reparto.ts` dice dónde está cada hueso; `actos.ts` es el guion de cada escena (quién hace qué y cuándo); `arbol.ts` hace el tronco, las ramas y las raíces; `fondos.ts` es el decorado; `marcos.ts` dibuja los marcos de la cabina de fotos (para agregar uno, suma una entrada en `MARCOS`).
+- `lukas/index.html` y `src/lukas/`: la página. `titere.ts` anima cada foto recortada con huesos; `reparto.ts` dice dónde está cada hueso; `actos.ts` es el guion de cada escena (quién hace qué y cuándo); `arbol.ts` hace el tronco, las ramas y las raíces; `fondos.ts` es el decorado; `marcos.ts` dibuja los marcos de la cabina de fotos (para agregar uno, suma una entrada en `MARCOS`) y `follaje.ts` pinta sus hojas, flores y adornos.
 - `public/lukas/`: recortes (`nombre.webp`) y su relieve (`nombre-z.webp`).
