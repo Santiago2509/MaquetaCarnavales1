@@ -8,6 +8,7 @@ import { suave, type Espectaculo } from './espectaculos/tipos';
 import { Confeti } from './confeti';
 import { Letrero } from './letrero';
 import { Seguidor } from './seguidor';
+import { CANCION } from './musica';
 import { Ritmo } from './ritmo';
 import { Grabador } from './grabador';
 import { crearDetector, enEspanol, type Caja } from './detector';
@@ -50,7 +51,7 @@ function aparecer(x: number, y: number, tam: number, texto: string) {
   tShow = 0; saliendo = 0; perdido = 0; llego = false;
   document.body.dataset.activo = '';
   letrero.limpiar();
-  ritmo.iniciar(!!ESCENAS[elegida].llegada);
+  show.llegada = ritmo.iniciar(!!ESCENAS[elegida].vuela);
   decir(texto);
 }
 /** El momento fuerte: aterriza el ave, o de una vez en las demás escenas. */
@@ -59,7 +60,7 @@ function llegar() {
   const e = ESCENAS[elegida], p = raiz.position;
   confeti.lanzar(170, p.x, p.y, 9, e.confeti);
   // Con personaje, el letrero va por debajo para no taparle la cara
-  letrero.mostrar(e.letrero, ancho(), e.llegada ? Math.min(0.2, Math.max(-0.14, (p.y - 1.1 * raiz.scale.x) / ALTO)) * ALTO : ALTO * 0.29);
+  letrero.mostrar(e.letrero, ancho(), e.vuela ? Math.min(0.2, Math.max(-0.14, (p.y - 1.1 * raiz.scale.x) / ALTO)) * ALTO : ALTO * 0.29);
   if (show?.tocar && !pista) { pista = true; decir('Toca el ave', 4000); }
 }
 function decir(texto: string, ms = 2600) {
@@ -164,7 +165,7 @@ function mirar(ms: number, dt: number) {
 // ---------- Botones ----------
 function entrar(v: Vista) {
   vista = v; document.body.dataset.vista = v; portada.grupo.visible = v === 'inicio';
-  grabador.parar(); ritmo.callar();
+  grabador.parar(); ritmo.reiniciar();
   confeti.limpiar(); letrero.limpiar(); raiz.clear(); show = null; saliendo = 0;
   if (v === 'inicio') { apagarCamara(); pedido++; delete document.body.dataset.activo; } else buscar();
 }
@@ -294,7 +295,7 @@ render.setAnimationLoop((ms) => {
   if (vista === 'inicio') {
     portada.actualizar(t, dt, t);
     const lado = innerWidth >= 800;
-    portada.grupo.position.set(lado ? ancho() * 0.23 : 0, lado ? 0.2 : ALTO * 0.2, 0);
+    portada.grupo.position.set(lado ? ancho() * 0.23 : 0, lado ? 0.2 : ALTO * 0.235, 0);
     portada.grupo.scale.setScalar(lado ? Math.min(1.45, ancho() / 9.5) : Math.min(1.1, ancho() / 5));
     confeti.llover(dt, ancho(), ALTO, ESCENAS[0].confeti, 8);
   }
@@ -307,7 +308,7 @@ render.setAnimationLoop((ms) => {
     let s = cabe * Math.min(1.15, Math.max(0.75, (ancla.tam / innerHeight) * 2.4));
     if (saliendo) { saliendo += dt; s *= 1 - suave(saliendo / 0.35); if (saliendo > 0.35) { raiz.clear(); show = null; saliendo = 0; } }
     raiz.position.set(p.x, p.y, 0); raiz.scale.setScalar(Math.max(0.001, s));
-    if (show && !llego && !saliendo && tShow >= (ESCENAS[elegida].llegada ?? 0)) llegar();
+    if (show && !llego && !saliendo && tShow >= (show.llegada ?? 0)) llegar();
     if (show && llego) confeti.llover(dt, ancho() * 1.2, ALTO, ESCENAS[elegida].confeti, ESCENAS[elegida].lluvia);
   }
   confeti.actualizar(dt, t); letrero.actualizar(dt);
@@ -318,4 +319,6 @@ render.setAnimationLoop((ms) => {
     if (grabador.avance >= 1) grabador.parar();
   }
 });
+ritmo.precargar();
+$('credito').textContent = `Suena «${CANCION.titulo}», de ${CANCION.artista}`;
 document.fonts.load("150px 'Bowlby One'");

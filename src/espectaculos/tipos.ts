@@ -4,8 +4,10 @@ export interface Espectaculo {
   /** Se dibuja alrededor del origen; la app lo pega al objeto y ajusta el tamaño. */
   grupo: THREE.Object3D;
   /** t: segundos desde que apareció. */
-  /** fase: golpes de la música (0 = primer golpe fuerte; negativa durante el redoble). */
+  /** fase: golpes de la canción (los pares son los fuertes). */
   actualizar(t: number, dt: number, fase: number): void;
+  /** Segundos que tarda en llegar; la app lo ajusta para que caiga en golpe fuerte. */
+  llegada?: number;
   /** Reacción al tocar la animación. */
   tocar?(): void;
 }
@@ -13,8 +15,8 @@ export interface Escena {
   nombre: string; letrero: string[]; color: string; texto: string; confeti: string[];
   /** Papelitos por segundo que siguen cayendo. */
   lluvia: number;
-  /** Segundos hasta que el personaje llega; ahí sale el letrero y el confeti. */
-  llegada?: number;
+  /** El personaje llega volando; el letrero y el confeti esperan a que aterrice. */
+  vuela?: boolean;
   crear(): Espectaculo;
 }
 export const limitar = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));

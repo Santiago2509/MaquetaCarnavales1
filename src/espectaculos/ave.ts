@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { pluma, textura, TINTA, vec } from '../texturas';
 import { Confeti } from '../confeti';
-import { INTRO } from '../musica';
 import { limitar, rebote, suave, type Espectaculo } from './tipos';
 
 /** Vuelo de llegada: viene del fondo, cruza, pasa pegada a la cámara y vuelve a posarse. */
@@ -137,8 +136,8 @@ export function crearAve(conVuelo = false): Espectaculo {
   const TONOS = ['#ffffff', '#ffd0f0', '#c8fff4', '#fff2b0'], pos = new THREE.Vector3(), tan = new THREE.Vector3();
   let toque = 99, posada = false;
 
-  return {
-    grupo,
+  const show: Espectaculo = {
+    grupo, llegada: conVuelo ? 3.5 : 0,
     tocar() {
       if (!posada) return;
       if (toque > 4.6) toque = 0; else if (toque > 0.9) toque = 0.9;   // tocar otra vez la mantiene abierta
@@ -146,7 +145,7 @@ export function crearAve(conVuelo = false): Espectaculo {
     },
     actualizar(t, dt, fase) {
       tiempo.value = t;
-      const llega = conVuelo ? INTRO : 0, tp = t - llega;               // tp: segundos desde que se posó
+      const llega = show.llegada!, tp = t - llega;               // tp: segundos desde que se posó
       if (t <= dt * 1.5) { toque = 99; posada = false; sueltas.limpiar(); }
       if (tp >= 0 && !posada) { posada = true; if (conVuelo) sueltas.lanzar(30, 0, 0.4, 7, TONOS); }
       toque += dt;
@@ -190,4 +189,5 @@ export function crearAve(conVuelo = false): Espectaculo {
       cabeza.rotation.set(golpe * 0.2 * baila, Math.sin(compas / 2) * 0.25, Math.sin(compas) * 0.13);
     },
   };
+  return show;
 }

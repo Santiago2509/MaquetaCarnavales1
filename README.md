@@ -23,7 +23,7 @@ En el computador abre `https://localhost:5173`. En el celular, conectado al mism
 | Animaciones | `src/espectaculos/` | Three.js, todo dibujado por código |
 | Reconocer objetos | `src/detector.ts` | MediaPipe (80 clases, corre en el dispositivo) |
 | Pegarse a lo que sea | `src/seguidor.ts` | Comparación de imagen cuadro a cuadro |
-| Música | `src/musica.ts`, `src/ritmo.ts` | Ritmo original en 6/8 sintetizado por código; marca el paso del ave |
+| Música | `src/musica.ts`, `src/ritmo.ts` | «Un pasito de Carnaval», de Amaru de Colombia; los golpes medidos marcan el paso del ave |
 | Video para compartir | `src/grabador.ts` | 10 segundos de cámara, animación y música |
 | Cámara, foto, botones | `src/main.ts` | API del navegador, TypeScript, Vite |
 
@@ -32,3 +32,9 @@ El video no sale del dispositivo.
 Para agregar una escena, crea un archivo en `src/espectaculos/` que devuelva `{ grupo, actualizar }` y súmalo a la lista de `src/espectaculos/index.ts`.
 
 `public/models/efficientdet_lite0.tflite` es el modelo EfficientDet-Lite0 publicado por Google para MediaPipe.
+
+La canción no está en el repositorio mientras se confirma el permiso; sin ella la app funciona en silencio. Va en `public/musica/un-pasito-de-carnaval.mp3` y se prepara desde el original así:
+
+```bash
+ffmpeg -i original.mp3 -t 198.312 -af "afade=t=out:st=196.3:d=2,volume=-1.5dB" -ac 1 -ar 44100 -b:a 112k public/musica/un-pasito-de-carnaval.mp3
+```
