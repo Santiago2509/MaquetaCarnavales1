@@ -7,8 +7,9 @@ import { Grabador } from '../grabador';
 import { CANCION } from '../musica';
 import { Ritmo } from '../ritmo';
 import { Seguidor } from '../seguidor';
-import { montarFondos } from './fondos';
+import { montarFondos, MOTIVOS } from './fondos';
 import { F } from './reparto';
+import { ANCHO, hacerMarco, MARCOS } from './marcos';
 import { recorte, Titere, type Ficha } from './titere';
 import { Juego, Monte, Taller, type Actor, type Tablado, type Utiles } from './actos';
 
@@ -120,10 +121,6 @@ function brotar(p: THREE.Vector3) {
 }
 
 // ---------- Pintar: motivos de la falda del guardián ----------
-const MOTIVOS = [
-  'M0 0C-14-30-54-20-46 14C-38 46 14 46 26 8C38-34-10-72-52-52', 'M-60 24H20V-36H-34V0H-6', 'M0 40V-10M0-10C-34-14-46-44-40-64C-14-60 0-40 0-10C0-40 14-60 40-64C46-44 34-14 0-10M0 26C-20 24-30 12-32 0M0 26C20 24 30 12 32 0',
-  'M0-14A14 14 0 1 1-1-14M0-30V-54M0 30V54M30 0H54M-30 0H-54M21-21L38-38M-21 21L-38 38M21 21L38 38M-21-21L-38-38',
-];
 const TINTAS = ['#0f8073', '#d81b60', '#ff8a1f', '#5b2bb8', '#ffffff', '#1f6fe0']; let trazo = 0;
 function pintar(x: number, y: number, l = 130 + Math.random() * 70, giro = Math.random() * 50 - 25, dur = 750, motivo = trazo++, chueco = 0) {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), c = TINTAS[motivo % TINTAS.length];
@@ -158,6 +155,7 @@ addEventListener('pointercancel', () => { baja = null; });
 addEventListener('pointerup', (e) => {
   const b = baja; baja = null;
   if (!b || b.id !== e.pointerId || deBoton(e) || Math.hypot(e.clientX - b.x, e.clientY - b.y) > 14 || e.timeStamp - b.t > 700) return;
+  if (cabina) return;
   if (camara) invitar(e.clientX, e.clientY); else tocarPagina(e);
 });
 function tocarPagina(e: PointerEvent) {
@@ -181,7 +179,7 @@ $('bailar').onclick = () => {
 new IntersectionObserver((e) => { if (e[0].isIntersecting) ritmo.precargar().catch(() => {}); }, { rootMargin: '100%' }).observe($('fiesta'));
 
 // ---------- Cámara ----------
-let camara = false, flujo: MediaStream | null = null, lado: 'environment' | 'user' = 'environment', pedido = 0, espejo = false, elegido: Ficha = F.zB, scrollAntes = 0;
+let camara = false, cabina = false, flujo: MediaStream | null = null, lado: 'environment' | 'user' = 'environment', pedido = 0, espejo = false, elegido: Ficha = F.zB, scrollAntes = 0;
 interface Invitado { t: Titere; g: THREE.Group; x: number; y: number; nace: number }
 const invitados: Invitado[] = [], seguidor = new Seguidor(); let ultimoVideo = -1, sigue: { x: number; y: number } | null = null;
 const ELENCO: [Ficha, string][] = [[F.zB, '#0f5560'], [F.aL, '#f59a32'], [F.oS, '#c9aef2'], [F.g3, '#a3163f'], [F.zA, '#157a6d'], [F.aR, '#f4b3cd'], [F.oB, '#ffcb45'], [F.zF, '#5b2bb8'], [F.w5, '#f58a4b']];
@@ -194,11 +192,11 @@ $('elenco').append(...ELENCO.map(([f, c]) => {
 /** Pone al elegido en un puesto libre, sin que haya que adivinar dónde tocar. */
 function aparecer() { const n = invitados.length, [x, y] = [[0.5, 0.6], [0.26, 0.5], [0.75, 0.52], [0.5, 0.42], [0.24, 0.68], [0.77, 0.69]][n % 6]; invitar(innerWidth * x, H * y, true); }
 function decir(t: string, ms = 0) { aviso.textContent = t; if (ms) setTimeout(() => { if (aviso.textContent === t) aviso.textContent = ''; }, ms); }
-async function abrir() {
+async function abrir(w = 1280, h = 720) {
   const yo = ++pedido; apagar();
   if (!navigator.mediaDevices?.getUserMedia) throw new Error();
-  const n = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: lado }, width: { ideal: 1280 }, height: { ideal: 720 } } });
-  if (yo !== pedido || !camara) { n.getTracks().forEach((t) => t.stop()); return; }
+  const n = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: lado }, width: { ideal: w }, height: { ideal: h } } });
+  if (yo !== pedido || !(camara || cabina)) { n.getTracks().forEach((t) => t.stop()); return; }
   flujo = n; espejo = n.getVideoTracks()[0].getSettings().facingMode === 'user'; video.classList.toggle('espejo', espejo); video.srcObject = n; await video.play();
   document.body.classList.add('con-video');
 }
@@ -240,7 +238,7 @@ function componer(x: CanvasRenderingContext2D) {
   x.drawImage(lienzo, 0, 0, w, h);
 }
 function mostrar(f: File) {
-  if (!camara) return;
+  if (!camara && !cabina) return;
   clip = f; url = URL.createObjectURL(f); const v = f.type.startsWith('video'); repetir.hidden = !v; retrato.hidden = v; (v ? repetir : retrato).src = url;
   const g = $<HTMLAnchorElement>('guardar'); g.href = url; g.download = f.name; $('compartir').hidden = !navigator.canShare?.({ files: [f] });
   if (v) { ritmo.silenciar(true); repetir.play().catch(() => {}); } resultado.showModal();
@@ -260,6 +258,79 @@ resultado.onclose = () => { repetir.pause(); repetir.removeAttribute('src'); URL
 $('sonido').onclick = () => { const s = !ritmo.mudo; ritmo.silenciar(s); $('sonido').setAttribute('aria-pressed', String(s)); };
 document.addEventListener('visibilitychange', () => { if (document.hidden) { grabador.parar(); return; } if (ritmo.activo) ritmo.despertar(); if (flujo) video.play().catch(() => {}); });
 
+// ---------- Cabina de fotos con marcos ----------
+const vista = $<HTMLCanvasElement>('vista'), avisoCab = $('cab-aviso'), ANCHO_FOTO = 1536;
+let marco = 0, hoja: HTMLCanvasElement | null = null, propia: ImageBitmap | HTMLImageElement | null = null, mueve = { x: 0, y: 0, z: 1 }, vaMarco = 0, contando = 0;
+const botones: HTMLButtonElement[][] = [[], []];
+MARCOS.forEach((m, i) => [$('muestras'), $('tira')].forEach((caja, k) => {
+  const b = document.createElement('button'); b.style.setProperty('--c', m.fondo); b.setAttribute('aria-label', `Marco ${m.nombre}`);
+  if (!k) { b.append(document.createElement('i'), m.nombre); b.onclick = () => void entrarCabina(i); } else b.onclick = () => { ponerMarco(i); b.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); };
+  caja.append(b); botones[k].push(b);
+}));
+/** Las muestras se dibujan solo cuando la persona se acerca a esta parte. */
+new IntersectionObserver(async (e, o) => {
+  if (!e[0].isIntersecting) return; o.disconnect();
+  for (const [i, m] of MARCOS.entries()) try {
+    const g = await hacerMarco(m, FOTOS, 520), c = document.createElement('canvas'); c.width = 108; c.height = 144; c.getContext('2d')!.drawImage(g, 0, 0, 108, 144);
+    botones[0][i].firstElementChild!.replaceWith(g); botones[1][i].append(c); await new Promise((k) => setTimeout(k, 30));
+  } catch { /* queda el color del marco */ }
+}, { rootMargin: '80%' }).observe($('fotos'));
+$('ir-fotos').onclick = () => $('fotos').scrollIntoView({ behavior: quieto ? 'auto' : 'smooth' });
+async function ponerMarco(i: number) {
+  const yo = ++vaMarco; marco = i; $('cab-nombre').textContent = MARCOS[i].nombre; botones[1].forEach((b, k) => b.setAttribute('aria-pressed', String(k === i)));
+  try { const h = await hacerMarco(MARCOS[i], FOTOS, ANCHO_FOTO); if (yo === vaMarco) hoja = h; } catch { if (yo === vaMarco) avisoCab.textContent = 'No se pudo cargar el marco. Revisa tu internet y tócalo otra vez.'; }
+}
+async function camaraCabina() {
+  avisoCab.textContent = 'Abriendo la cámara…'; $('cab-girar').style.visibility = '';
+  try { await abrir(1920, 1440); if (cabina) avisoCab.textContent = ''; } catch { if (cabina) { $('cab-girar').style.visibility = 'hidden'; avisoCab.textContent = 'No se pudo abrir la cámara. Toca «Usar una foto» y escoge una de tu celular.'; } }
+}
+let ladoCam: 'environment' | 'user' = 'environment';
+async function entrarCabina(i: number) {
+  scrollAntes = scrollY; ladoCam = lado; lado = 'user'; cabina = true; propia = null; hoja = null; $('galeria').textContent = 'Usar una foto'; $('cabina').hidden = false; document.body.classList.add('en-cabina');
+  void ponerMarco(i); await camaraCabina();
+}
+function salirCabina() { pedido++; contando++; $('conteo').textContent = ''; $<HTMLButtonElement>('disparar').disabled = false; apagar(); cabina = false; lado = ladoCam; hoja = null; propia = null; $('cabina').hidden = true; document.body.classList.remove('en-cabina'); scrollTo(0, scrollAntes); botones[0][marco].focus({ preventScroll: true }); }
+$('cab-salir').onclick = salirCabina;
+$('cab-girar').onclick = () => { lado = lado === 'user' ? 'environment' : 'user'; propia = null; $('galeria').textContent = 'Usar una foto'; void camaraCabina(); };
+/** Foto debajo, marco encima. La foto llena el hueco y sigue por detrás de los muñequitos. */
+function armar(l: HTMLCanvasElement, W: number) {
+  const Hh = Math.round((W * 4) / 3); if (l.width !== W) { l.width = W; l.height = Hh; }
+  const c = l.getContext('2d')!, k = W / ANCHO, [x, y, w, h] = MARCOS[marco].foto; c.fillStyle = '#2a071d'; c.fillRect(0, 0, W, Hh);
+  const v = propia ?? (flujo && video.videoWidth ? video : null);
+  if (v) {
+    // La foto propia nunca deja huecos vacíos
+    const a = v === video ? video.videoWidth : (v as ImageBitmap).width, b = v === video ? video.videoHeight : (v as ImageBitmap).height, pleno = MARCOS[marco].id === 'arbol' || MARCOS[marco].id === 'grupo';
+    const s = Math.max(w / a, h / b, pleno ? 1000 / a : 0) * k * (propia ? mueve.z : 1);
+    if (propia) { const mx = Math.max(0, (a * s / k - w) / 2), my = Math.max(0, (b * s / k - h) / 2); mueve.x = Math.min(mx, Math.max(-mx, mueve.x)); mueve.y = Math.min(my, Math.max(-my, mueve.y)); }
+    const X = (x + w / 2) * k + (propia ? mueve.x * k : 0), Y = (y + h / 2) * k + (propia ? mueve.y * k : 0);
+    c.save(); c.translate(X, Y); if (!propia && espejo) c.scale(-1, 1); c.drawImage(v, (-a / 2) * s, (-b / 2) * s, a * s, b * s); c.restore();
+  }
+  if (hoja) c.drawImage(hoja, 0, 0, W, Hh);
+}
+function pintarCabina() { armar(vista, Math.min(ANCHO_FOTO, Math.round(vista.clientWidth * Math.min(2, devicePixelRatio)) || 600)); }
+$('reloj').onclick = () => { const s = $('reloj').getAttribute('aria-pressed') !== 'true'; $('reloj').setAttribute('aria-pressed', String(s)); $('reloj').textContent = s ? '3 s' : 'Sin reloj'; };
+$('disparar').onclick = async () => {
+  if (!hoja || !(propia || flujo)) return; const yo = ++contando, b = $<HTMLButtonElement>('disparar'); b.disabled = true;
+  if (!propia && $('reloj').getAttribute('aria-pressed') === 'true') for (const n of [3, 2, 1]) { $('conteo').textContent = String(n); pio(420 + (3 - n) * 90); await new Promise((r) => setTimeout(r, 850)); if (yo !== contando) return; }
+  $('conteo').textContent = ''; b.disabled = false; const l = document.createElement('canvas'); armar(l, ANCHO_FOTO); const e = $('escenario'); e.classList.remove('flash'); void e.offsetWidth; e.classList.add('flash'); pio(900);
+  l.toBlob((q) => q && mostrar(new File([q], `tiempo-de-siembra-${MARCOS[marco].id}.jpg`, { type: 'image/jpeg' })), 'image/jpeg', 0.93);
+};
+const archivo = $<HTMLInputElement>('archivo');
+$('galeria').onclick = () => { if (propia) { propia = null; $('galeria').textContent = 'Usar una foto'; if (!flujo) void camaraCabina(); else avisoCab.textContent = ''; } else archivo.click(); };
+archivo.onchange = async () => {
+  const f = archivo.files?.[0]; archivo.value = ''; if (!f) return; const u = URL.createObjectURL(f), i = new Image(); i.src = u;
+  try { await i.decode(); if (!cabina) return; propia = i; mueve = { x: 0, y: 0, z: 1 }; $('galeria').textContent = 'Volver a cámara'; avisoCab.textContent = 'Arrastra la foto para acomodarla, o pellizca para acercarla'; setTimeout(() => { if (propia === i) avisoCab.textContent = ''; }, 3500); } catch { avisoCab.textContent = 'Esa imagen no se pudo abrir. Prueba con otra.'; } finally { URL.revokeObjectURL(u); }
+};
+// Acomodar la foto propia con los dedos
+const dedos = new Map<number, { x: number; y: number }>(), esc = $('escenario');
+esc.addEventListener('pointerdown', (e) => { dedos.set(e.pointerId, { x: e.clientX, y: e.clientY }); });
+for (const n of ['pointerup', 'pointercancel', 'pointerleave'] as const) esc.addEventListener(n, (e) => { dedos.delete(e.pointerId); });
+esc.addEventListener('pointermove', (e) => {
+  const d = dedos.get(e.pointerId); if (!d || !propia) return; const otro = [...dedos].find(([k]) => k !== e.pointerId)?.[1], k = ANCHO / vista.clientWidth;
+  if (otro) mueve.z = Math.min(4, Math.max(1, (mueve.z * Math.hypot(e.clientX - otro.x, e.clientY - otro.y)) / Math.max(20, Math.hypot(d.x - otro.x, d.y - otro.y))));
+  const p = otro ? 0.5 : 1; mueve.x += (e.clientX - d.x) * k * p; mueve.y += (e.clientY - d.y) * k * p; d.x = e.clientX; d.y = e.clientY;
+});
+
 // ---------- Bucle ----------
 const rebote = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : 2 ** (-9 * x) * Math.sin((x * 9 - 0.75) * 2.094) + 1);
 let antes = performance.now(), t = 0, baile = 0, ola = -1;
@@ -269,6 +340,7 @@ render.setAnimationLoop((ms) => {
   const dt = Math.min(0.05, Math.max(0, (ms - antes) / 1000)); antes = ms; t += dt;
   baile += ((ritmo.activo ? 1 : 0) - baile) * Math.min(1, dt * 3);
   const fase = ritmo.fase;
+  if (cabina) { pintarCabina(); return; }
   if (camara) {
     ojo.position.y = 0;
     if (flujo && sigue && video.readyState > 1 && video.currentTime !== ultimoVideo) {

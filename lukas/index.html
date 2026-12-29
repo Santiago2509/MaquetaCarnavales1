@@ -33,9 +33,24 @@
   <section id="fiesta"><div>
     <h2>Que bailen todos</h2>
     <p id="suena"></p>
-    <div class="fila"><button id="bailar" class="fuerte">Poner la canción</button><button id="llevar">Llevarlos a mi cámara</button></div>
+    <div class="fila"><button id="bailar" class="fuerte">Poner la canción</button><button id="llevar">Llevarlos a mi cámara</button><button id="ir-fotos">Tomarme una foto con ellos</button></div>
+  </div></section>
+  <section id="fotos"><div>
+    <h2>Tómate una foto con ellos</h2>
+    <p>Escoge un marco y posa. Ellos ya están listos.</p>
+    <div id="muestras" role="group" aria-label="Marcos"></div>
   </div></section>
 </main>
+
+<section id="cabina" hidden aria-label="Cabina de fotos">
+  <header><button id="cab-salir" class="redondo" aria-label="Salir de la cabina"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <strong id="cab-nombre"></strong>
+    <button id="cab-girar" class="redondo" aria-label="Cambiar de cámara"><svg viewBox="0 0 24 24"><path d="M4 11a8 8 0 0 1 14-4l2 2M20 4v5h-5M20 13a8 8 0 0 1-14 4l-2-2M4 20v-5h5"/></svg></button></header>
+  <div id="escenario"><canvas id="vista"></canvas><b id="conteo" aria-live="assertive"></b><p id="cab-aviso" role="status"></p></div>
+  <div id="tira" role="group" aria-label="Cambiar de marco"></div>
+  <footer><button id="galeria">Usar una foto</button><button id="disparar" aria-label="Tomar foto"><span></span></button><button id="reloj" aria-pressed="true">3 s</button></footer>
+  <input id="archivo" type="file" accept="image/*" hidden>
+</section>
 
 <section id="camara" hidden aria-label="Muñequitos en tu cámara">
   <header><button id="salir" class="redondo" aria-label="Salir de la cámara"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
