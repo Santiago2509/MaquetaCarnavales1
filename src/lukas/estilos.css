@@ -27,7 +27,12 @@ button,a#guardar{font:inherit;font-weight:700;color:inherit;border:0;cursor:poin
 button:focus-visible,a:focus-visible{outline:3px solid var(--sol);outline-offset:3px}
 .fuerte{background:var(--sol)}
 .fila{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px;pointer-events:auto}
-@media(min-width:900px){#fondos .sol{left:71%!important}#pagina section{padding-inline:7vw}#portada>div{padding-top:13vh}#portada>div{max-width:44vw}#zariguenas>div,#osos>div{margin-left:auto}body{font-size:20px}}
+#fondos .franja{left:0;width:100%;height:42px;top:14px}
+#fondos .orna{translate:-50% -50%;overflow:visible;max-width:none}
+#fondos .ancha{display:none}
+#fondos{--luna-x:84%;--luna-y:50%;--astro-x:76%;--astro-y:43%;--astro:min(84vw,430px)}
+@media(prefers-reduced-motion:no-preference){#fondos .gira{animation:gira 160s linear infinite paused}#fondos .viva .gira{animation-play-state:running}}@keyframes gira{to{rotate:360deg}}
+@media(min-width:900px){#fondos .ancha{display:block}#fondos .movil{display:none}#fondos{--luna-x:79%;--luna-y:59%;--astro-x:80%;--astro-y:36%;--astro:560px}#fondos [data-de=portada]{--sol-x:71%}#fondos [data-de=fiesta]{--baile-x:71%}#pagina section{padding-inline:7vw}#portada>div{padding-top:13vh}#portada>div{max-width:44vw}#zariguenas>div,#osos>div{margin-left:auto}body{font-size:20px}}
 
 #pagina #fotos{height:auto;min-height:0;padding-bottom:calc(56px + env(safe-area-inset-bottom))}
 #pagina #fotos>div{max-width:1100px}

@@ -1,4 +1,5 @@
 import { MOTIVOS } from './fondos';
+import { aLienzo, CENEFA, cenefa, corona, disco, florPerfil, guirnalda, mover, orbitas, solPastos, volutaGrande, type Forma, type Tintas } from './ornamentos';
 import { azar, baya, flor, hoja, hongo, luz, mariposa, serpentina, zarcillo, type Hoja } from './follaje';
 
 /** Marcos para fotos, en formato 3:4. Se dibujan en una hoja de 1000 x 1333. */
@@ -39,7 +40,6 @@ function corteza(c: C, im: HTMLImageElement, p: number[][], luz = 0) {
 function letra(c: C, t: string, x: number, y: number, tam: number, color: string, lado: CanvasTextAlign = 'center', fuente = 'Caprasimo') { c.font = `${fuente === 'Caprasimo' ? 400 : 700} ${tam}px '${fuente}'`; c.textAlign = lado; c.fillStyle = color; c.fillText(t, x, y); }
 const firma = (c: C, x: number, y: number, tam: number, color: string, lado: CanvasTextAlign = 'center') => { letra(c, TITULO, x, y, tam, color, lado); letra(c, ARTISTA, x, y + tam * 0.48, tam * 0.36, color, lado, 'Figtree Variable'); letra(c, LUGAR, x, y + tam * 0.82, tam * 0.27, color, lado, 'Figtree Variable'); };
 function onda(c: C, y: number, a: number, color: string, f = 0) { c.fillStyle = color; c.beginPath(); c.moveTo(0, ALTO_M); for (let x = 0; x <= 1000; x += 10) c.lineTo(x, y + Math.sin(x * 0.0085 + f) * a + Math.sin(x * 0.019 + f * 2) * a * 0.35); c.lineTo(1000, ALTO_M); c.fill(); }
-function mata(c: C, x: number, y: number, t: number, giro: number, color: string, n = 5) { c.save(); c.translate(x, y); c.rotate(giro); c.fillStyle = color; for (let i = 0; i < n; i++) { const k = i - (n - 1) / 2; c.save(); c.rotate(k * 0.6); const s = (t / 260) * (1 - Math.abs(k) * 0.12); c.scale(s, s); c.fill(new Path2D('M0 0C40-60 130-90 260-60C200 10 110 50 0 0Z')); c.restore(); } c.restore(); }
 function motivo(c: C, i: number, x: number, y: number, t: number, color: string, giro = 0) { c.save(); c.translate(x, y); c.rotate(giro); c.scale(t / 160, t / 160); c.lineWidth = 14; c.lineCap = c.lineJoin = 'round'; c.strokeStyle = color; c.stroke(new Path2D(MOTIVOS[i])); c.restore(); }
 /** Fila de grecas de la falda del guardián. */
 function greca(c: C, x: number, y: number, n: number, s: number, color: string, giro = 0) { c.save(); c.translate(x, y); c.rotate(giro); c.scale(s, s); c.strokeStyle = color; c.lineWidth = 4.4; const p = new Path2D('M0 22H40V4H12V14H28'); for (let i = 0; i < n; i++) { c.stroke(p); c.translate(44, 0); } c.restore(); }
@@ -70,9 +70,51 @@ const ramo = (c: C, r: () => number, x: number, y: number, t: number, colores: s
   const m = (a0 + a1) / 2, z = a1 - a0 > 6 ? 0 : 0.3; ([[0, 0, 0.5, 'dalia'], [0.62, 1.1, 0.36, 'campana'], [0.62, -1.1, 0.34, 'margarita'], [0.72, 0.05, 0.27, 'margarita']] as const).forEach(([d, a, k, q], i) => flor(c, x + Math.cos(m + a) * t * d + Math.cos(m) * t * z * 0.3, y + Math.sin(m + a) * t * d + Math.sin(m) * t * z * 0.3, t * k, colores[i % colores.length], q, r() * 6));
   for (let i = 0; i < 3; i++) baya(c, x + Math.cos(m + 0.55 + i * 0.13) * t * (0.72 + i * 0.09), y + Math.sin(m + 0.55 + i * 0.13) * t * (0.72 + i * 0.09), t * 0.065);
 };
+const T_DIA: Tintas = { tallo: '#157a6d', rizo: '#d81b60', hojas: ['#2f9d4e', '#157a6d', '#7fae2e'], nervio: '#fff1d6', bola: ['#ffcb45', '#f0427f', '#ff8a3c'] };
+const T_NOCHE: Tintas = { tallo: '#ffcb45', rizo: '#ff8a3c', hojas: ['#25b9c9', '#2fbf8f', '#ffcb45'], nervio: '#43102f', bola: ['#fff1d6', '#f0427f', '#25b9c9'] };
+const SOL_VIVO = { punta: '#ffcb45', borde: '#43102f', a: '#d81f4c', b: '#25b9c9', c: '#f58a4b', centro: '#fff1d6' };
+const BANDA = { fondo: '#43102f', a: '#ffcb45', b: '#25b9c9', c: '#f0427f', d: '#ff8a3c' };
+/** Pinta ornamentos; con borde quedan como calcomanía y se leen sobre cualquier foto. */
+function adorno(c: C, f: Forma[], x: number, y: number, giro = 0, s = 1, espejo = false, borde?: string) {
+  const g = mover(f, x, y, giro, s, espejo); if (borde) { c.save(); c.shadowColor = 'rgba(40,5,30,.35)'; c.shadowBlur = 12 * c.getTransform().a; aLienzo(c, g.map((q) => ({ ...q, c: borde, w: (q.w ?? 0) + 13 / s }))); c.restore(); aLienzo(c, g.filter((q) => !q.w).map((q) => ({ ...q, c: borde }))); } aLienzo(c, g);
+}
+/** Tira de cenefa que empieza en (x, y) y mide largo. alto: grosor. */
+function tira(c: C, x: number, y: number, largo: number, alto: number, k = BANDA, giro = 0) { const n = Math.max(1, Math.round(largo / ((CENEFA.ancho * alto) / CENEFA.alto))), f = cenefa(k); c.save(); c.translate(x, y); c.rotate(giro); c.scale(largo / (n * CENEFA.ancho), alto / CENEFA.alto); for (let i = 0; i < n; i++) { aLienzo(c, f); c.translate(CENEFA.ancho, 0); } c.restore(); }
 const hueco = (c: C, f: () => void) => { c.save(); c.globalCompositeOperation = 'destination-out'; c.fillStyle = c.strokeStyle = '#000'; f(); c.restore(); };
 
 export const MARCOS: Marco[] = [
+  { id: 'pastos', nombre: 'Sol de los Pastos', fondo: '#0f6a66', foto: [126, 206, 748, 748], usa: ['zB', 'aL', 'oS'], pintar(c, i) {
+    c.fillStyle = this.fondo; c.fillRect(0, 0, 1000, ALTO_M); const X = 500, Y = 580;
+    adorno(c, orbitas(33, 84, 160, 9, ['#1b918a', '#1b918a', '#25b9c9', '#ffcb45', '#f58a4b'], 0.7), X, Y, 0, 5.4); adorno(c, solPastos(SOL_VIVO), X, Y, 0, 6.3); adorno(c, [disco(385, CIRUELA)], X, Y);
+    c.fillStyle = '#ffcb45'; c.beginPath(); c.arc(X, Y, 379, 0, 7); c.fill(); hueco(c, () => { c.beginPath(); c.arc(X, Y, 369, 0, 7); c.fill(); });
+    onda(c, 1098, 18, CIRUELA, 1); tira(c, 0, 1258, 1000, 76, { ...BANDA, fondo: '#d81f4c', c: '#fff1d6' }); tira(c, 0, 0, 1000, 66);
+    pon(c, i.aL, 165, 1168, 360); pon(c, i.oS, 832, 1174, 370); firma(c, 500, 1180, 52, '#ffcb45');
+  } },
+  { id: 'volutas', nombre: 'Volutas', fondo: '#d81b60', foto: [0, 0, 1000, 1333], usa: ['zA', 'rana'], pintar(c, i) {
+    const v = volutaGrande(T_DIA), g = guirnalda(T_DIA), F1 = florPerfil('#f0427f', '#ffb3c6', '#a3163f', '#ffcb45'), F2 = florPerfil('#ff7a2f', '#ffcb45', '#a3163f', '#43102f');
+    for (const e of [false, true]) { const x = (q: number) => (e ? 1000 - q : q), s = e ? -1 : 1; adorno(c, v, x(70), 215, s * -0.02, 0.86, e, CREMA); adorno(c, v, x(46), 130, s * 1.32, 0.8, e, CREMA); adorno(c, g, x(40), 1190, s * -1.5, 0.98, e, CREMA); adorno(c, g, 500, 1222, 0, 0.86, e, CREMA); }
+    adorno(c, F1, 78, 160, 0.78 - 1.57 + 0.8, 0.86, false, CREMA); adorno(c, F1, 922, 160, 0, 0.86, false, CREMA); adorno(c, F2, 62, 1262, 0.3, 0.9, false, CREMA); adorno(c, F2, 938, 1262, -0.3, 0.9, false, CREMA);
+    c.save(); c.shadowColor = 'rgba(40,5,30,.4)'; c.shadowBlur = 16; c.fillStyle = CIRUELA; c.beginPath(); c.roundRect(262, 1210, 476, 104, 30); c.fill(); c.restore(); firma(c, 500, 1258, 45, '#ffcb45');
+    pon(c, i.rana, 306, 1212, 92, { borde: CREMA });
+  } },
+  { id: 'cenefa', nombre: 'Cenefa', fondo: '#43102f', foto: [92, 92, 816, 1010], usa: ['g3', 'zB'], pintar(c, i) {
+    c.fillStyle = this.fondo; c.fillRect(0, 0, 1000, ALTO_M); const K = { ...BANDA, fondo: '#a3163f', c: '#fff1d6' }; tira(c, 76, 6, 848, 76, K); tira(c, 76, 1108, 848, 76, K); tira(c, 82, 92, 1010, 76, { ...BANDA, fondo: '#0f6a66' }, Math.PI / 2); tira(c, 918, 1102, 1010, 76, { ...BANDA, fondo: '#0f6a66' }, -Math.PI / 2);
+    c.fillStyle = '#ffcb45'; c.fillRect(84, 84, 832, 1022); hueco(c, () => c.fillRect(94, 94, 812, 1002));
+    for (const [x, y] of [[62, 62], [938, 62], [62, 1128], [938, 1128]]) { c.fillStyle = CIRUELA; c.beginPath(); c.arc(x, y, 78, 0, 7); c.fill(); adorno(c, solPastos(SOL_VIVO), x, y, 0, 0.92); }
+    firma(c, 500, 1254, 62, '#ffcb45'); pon(c, i.g3, 838, 1200, 620);
+  } },
+  { id: 'guirnalda', nombre: 'Guirnalda', fondo: '#c9aef2', foto: [130, 160, 740, 930], usa: ['zF', 'aR'], pintar(c, i) {
+    c.fillStyle = this.fondo; c.fillRect(0, 0, 1000, ALTO_M); const t: Tintas = { tallo: '#5b2bb8', rizo: '#d81b60', hojas: ['#157a6d', '#2c9a5b', '#5b2bb8'], nervio: '#efe4ff', bola: ['#ffcb45', '#f0427f', '#ff7a2f'] }, g = guirnalda(t), F1 = florPerfil('#d81b60', '#ff9cc0', '#5b2bb8', '#ffcb45'), F2 = florPerfil('#ff7a2f', '#ffcb45', '#d81b60', '#5b2bb8');
+    adorno(c, orbitas(19, 60, 150, 10, ['#b793ec', '#b793ec', '#dccbfb'], 0.7), 500, 640, 0, 5.4);
+    const arco = (q: number) => { c.beginPath(); c.moveTo(150 - q, 1072 + q); c.lineTo(150 - q, 510); c.arc(500, 510, 350 + q, Math.PI, 0); c.lineTo(850 + q, 1072 + q); c.closePath(); c.fill(); }; c.fillStyle = '#5b2bb8'; arco(30); c.fillStyle = '#ffcb45'; arco(20); c.fillStyle = '#5b2bb8'; arco(9); hueco(c, () => arco(0));
+    for (const e of [false, true]) { const x = e ? 938 : 62, s = e ? -1 : 1; adorno(c, g, x, 700, s * -1.6, 0.98, e); adorno(c, g, x, 700, s * 1.55, 0.72, !e); adorno(c, F2, x, 706, s * 1.57, 0.5); adorno(c, g, 500, 134, 0, 0.84, e); }
+    adorno(c, F1, 500, 150, 0, 0.72); onda(c, 1128, 14, '#5b2bb8', 0.8); tira(c, 0, 1277, 1000, 56, { ...BANDA, fondo: '#d81b60', c: '#fff1d6' }); pon(c, i.zF, 148, 1282, 420); pon(c, i.aR, 838, 1272, 330); firma(c, 494, 1196, 50, '#ffcb45');
+  } },
+  { id: 'orbitas', nombre: 'Órbitas', fondo: '#1c1147', foto: [110, 170, 780, 780], usa: ['zB', 'zA', 'b2'], pintar(c, i) {
+    c.fillStyle = this.fondo; c.fillRect(0, 0, 1000, ALTO_M); const X = 500, Y = 560, r = azar(8); for (let k = 0; k < 110; k++) { c.fillStyle = ['#fff1d6', '#ffcb45', '#8a6bff'][k % 3]; c.beginPath(); c.arc(r() * 1000, r() * 1333, 1 + r() * 3, 0, 7); c.fill(); }
+    adorno(c, orbitas(64, 78, 190, 15, ['#25b9c9', '#ffcb45', '#f0427f', '#ff8a3c', '#8a6bff'], 0.75), X, Y, 0, 5.3); adorno(c, [...corona(396, 30, 60, '#ffcb45'), disco(397, CIRUELA), disco(390, '#f0427f'), disco(380, this.fondo)], X, Y); hueco(c, () => { c.beginPath(); c.arc(X, Y, 374, 0, 7); c.fill(); });
+    onda(c, 1085, 18, '#0f6a66', 2.4); tira(c, 0, 1268, 1000, 65, { ...BANDA, fondo: '#d81f4c', c: '#fff1d6' }); for (const [x, y, h] of [[330, 1150, 80], [680, 1135, 90]]) pon(c, i.b2, x, y, h); pon(c, i.zB, 190, 1190, 300); pon(c, i.zA, 850, 1225, 400); firma(c, 496, 1196, 47, '#ffcb45');
+  } },
   { id: 'enredadera', nombre: 'Enredadera', fondo: '#2f9d4e', foto: [0, 0, 1000, 1333], usa: ['zB', 'zA', 'aL', 'corteza-verde', 'corteza-liquen'], pintar(c, i) {
     const r = azar(11), v = i['corteza-verde'], l = i['corteza-liquen'];
     const arriba = [[-30, 330], [40, 262], [150, 232], [300, 226], [440, 205], [580, 130], [730, 72], [880, 62], [960, 120]], der = [[960, 120], [945, 300], [962, 520], [938, 760], [958, 1000], [935, 1190], [850, 1268]], abajo = [[850, 1268], [680, 1290], [500, 1282], [300, 1292], [130, 1268], [52, 1180]], izq = [[52, 1180], [62, 980], [38, 760], [60, 560], [36, 380], [20, 250]];
@@ -142,16 +184,16 @@ export const MARCOS: Marco[] = [
   { id: 'sol', nombre: 'El sol', fondo: '#f4b3cd', foto: [108, 248, 784, 784], usa: ['zB', 'aL', 'aR', 'rana', 'b2'], pintar(c, i) {
     c.fillStyle = this.fondo; c.fillRect(0, 0, 1000, ALTO_M); const X = 500, Y = 640;
     c.fillStyle = '#ffcb45'; for (let k = 0; k < 20; k++) { c.save(); c.translate(X, Y); c.rotate((k / 20) * 6.283 + 0.157); c.beginPath(); c.moveTo(-78, 0); c.lineTo(0, -(k % 2 ? 640 : 860)); c.lineTo(78, 0); c.fill(); c.restore(); }
-    mata(c, 20, 1130, 330, -0.5, '#d9558f'); mata(c, 985, 1130, 330, 3.5, '#d9558f'); 
-    const disco = (r: number, k: string) => { c.fillStyle = k; c.beginPath(); c.arc(X, Y, r, 0, 7); c.fill(); }; disco(470, '#ffcb45'); disco(432, '#f58a4b'); disco(404, CIRUELA);
+    { const v = volutaGrande({ ...T_DIA, nervio: '#f4b3cd' }); adorno(c, v, 30, 150, 0.1, 0.62); adorno(c, v, 970, 150, -0.1, 0.62, true); }
+    const aro = (r: number, k: string) => { c.fillStyle = k; c.beginPath(); c.arc(X, Y, r, 0, 7); c.fill(); }; for (const [q, k] of [[474, CIRUELA], [469, '#ffcb45']] as const) aro(q, k); adorno(c, corona(420, 40, 48, '#d81f4c'), X, Y); for (const [q, k] of [[420, CIRUELA], [414, '#25b9c9'], [404, CIRUELA]] as const) aro(q, k);
     hueco(c, () => { c.beginPath(); c.arc(X, Y, 392, 0, 7); c.fill(); });
-    onda(c, 1115, 20, CIRUELA, 1); pon(c, i.zB, 505, 276, 262, { giro: -0.03 });
+    onda(c, 1115, 20, CIRUELA, 1); tira(c, 0, 0, 1000, 50); pon(c, i.zB, 505, 276, 262, { giro: -0.03 });
     for (const [x, y, h, g] of [[330, 1140, 100, 0], [690, 1140, 100, 0]]) pon(c, i.b2, x, y, h, { giro: g });
     pon(c, i.aL, 165, 1185, 390); pon(c, i.aR, 815, 1185, 350); firma(c, 500, 1240, 76, '#ffcb45');
   } },
   { id: 'arbol', nombre: 'El árbol', fondo: '#0f5560', foto: [0, 300, 900, 900], usa: ['zB', 'zA', 'zF', 'b2', 'rama', 'corteza-fibra', 'corteza-liquen', 'corteza-verde'], pintar(c, i) {
     c.fillStyle = this.fondo; c.beginPath(); c.moveTo(0, 0); c.lineTo(1000, 0); for (const [x, y] of [[1000, 470], [930, 465], [800, 402], [720, 366], [640, 338], [545, 322], [450, 316], [360, 332], [270, 360], [120, 430], [0, 465]]) c.lineTo(x, y); c.fill();
-    c.save(); c.clip(); c.fillStyle = '#ffe9a8'; c.beginPath(); c.arc(740, 170, 78, 0, 7); c.fill(); mata(c, 30, 40, 330, 0.8, '#17707a'); c.restore();
+    c.save(); c.clip(); c.fillStyle = '#ffe9a8'; c.beginPath(); c.arc(740, 170, 78, 0, 7); c.fill(); adorno(c, orbitas(12, 22, 90, 8, ['#1f8f9c', '#25b9c9', '#ffcb45', '#f58a4b'], 0.9), 740, 170, 0, 4.2); c.restore();
     onda(c, 1150, 18, this.fondo, 2.2);
     const f = i['corteza-fibra'], l = i['corteza-liquen'], v = i['corteza-verde'];
     corteza(c, v, [[930, 470, 110], [800, 405, 78], [640, 340, 58], [450, 318, 56], [270, 360, 52], [120, 430, 38], [-20, 470, 20]], 0.1); corteza(c, v, [[230, 372, 30], [120, 340, 18], [40, 270, 6]], 0.1);
@@ -163,8 +205,8 @@ export const MARCOS: Marco[] = [
     firma(c, 52, 1240, 66, CREMA, 'left');
   } },
   { id: 'corazon', nombre: 'Corazón de raíz', fondo: '#f59a32', foto: [76, 260, 848, 860], usa: ['aL', 'aR', 'b2', 'corteza-liquen'], pintar(c, i) {
-    c.fillStyle = this.fondo; c.fillRect(0, 0, 1000, ALTO_M); mata(c, 1010, 210, 380, 3.4, '#e47c22'); mata(c, -20, 760, 330, -0.4, '#e47c22');
-    onda(c, 1060, 26, '#a8412a', 0.5); onda(c, 1185, 18, '#8a2f28', 2);
+    c.fillStyle = this.fondo; c.fillRect(0, 0, 1000, ALTO_M); adorno(c, orbitas(27, 74, 150, 9, ['#e8801f', '#e8801f', '#ffcb45'], 0.8), 500, 625, 0, 5.2); { const v = volutaGrande({ tallo: '#a3163f', rizo: '#157a6d', hojas: ['#157a6d', '#2f9d4e'], nervio: '#ffcb45', bola: ['#ffcb45', '#f0427f', CIRUELA] }); adorno(c, v, 8, 330, -0.35, 0.44); adorno(c, v, 992, 330, 0.35, 0.44, true); }
+    onda(c, 1060, 26, '#a8412a', 0.5); onda(c, 1185, 18, '#8a2f28', 2); tira(c, 0, 1271, 1000, 62);
     const P = Array.from({ length: 49 }, (_, k) => { const t = (k / 48) * 6.283 + 3.1416; return [500 + 26.5 * 16 * Math.sin(t) ** 3, 625 - 26.5 * (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)), 60]; });
     hueco(c, () => { c.beginPath(); P.forEach(([x, y], k) => c[k ? 'lineTo' : 'moveTo'](x, y)); c.fill(); });
     const R = P.slice(1, -1); R[0][2] = 42; R[R.length - 1][2] = 46; corteza(c, i['corteza-liquen'], [[470, 1150, 26], ...R, [545, 1165, 24]], 0.12);
@@ -172,7 +214,7 @@ export const MARCOS: Marco[] = [
     pon(c, i.aL, 185, 1240, 450); pon(c, i.aR, 800, 1240, 400); firma(c, 500, 112, 92, CIRUELA);
   } },
   { id: 'osos', nombre: 'Taller de osos', fondo: '#c9aef2', foto: [34, 165, 932, 860], usa: ['oB', 'oS', 'rana', 'tronco'], pintar(c, i) {
-    c.fillStyle = this.fondo; c.fillRect(0, 0, 1000, ALTO_M); onda(c, 1130, 20, '#2c9a5b', 0.8); onda(c, 1265, 12, '#a3163f', 2.4);
+    c.fillStyle = this.fondo; c.fillRect(0, 0, 1000, ALTO_M); adorno(c, orbitas(53, 60, 150, 10, ['#b793ec', '#b793ec', '#a57de0'], 0.7), 500, 600, 0, 5.4); onda(c, 1130, 20, '#2c9a5b', 0.8); onda(c, 1265, 12, '#a3163f', 2.4);
     // El hueco parece pintado a brochazos
     const brocha = (g: number) => { c.lineCap = 'round'; for (let k = 0; k < 13; k++) { const y = 218 + k * 63, a = Math.sin(k * 2.7) * 24, b = Math.sin(k * 4.1 + 1) * 24; c.lineWidth = 78 + g * 2; c.beginPath(); c.moveTo(118 + a, y + 5); c.quadraticCurveTo(500, y - 9, 882 + b, y); c.stroke(); } };
     c.strokeStyle = '#ffffff'; brocha(17); hueco(c, () => brocha(0));
@@ -183,7 +225,7 @@ export const MARCOS: Marco[] = [
   } },
   { id: 'guardian', nombre: 'El guardián', fondo: '#a3163f', foto: [330, 133, 614, 952], usa: ['g3', 'zB', 'oS', 'b2'], pintar(c, i) {
     c.fillStyle = this.fondo; c.fillRect(0, 0, 1000, ALTO_M); c.fillStyle = '#c4264b'; for (let k = 0; k < 16; k++) { c.save(); c.translate(640, 640); c.rotate((k / 16) * 6.283); c.beginPath(); c.moveTo(-80, 0); c.lineTo(0, -1100); c.lineTo(80, 0); c.fill(); c.restore(); }
-    c.fillStyle = CIRUELA; c.fillRect(0, 0, 1000, 74); c.fillRect(0, 1259, 1000, 74); greca(c, 14, 10, 12, 1.86, '#ffcb45'); greca(c, 14, 1269, 12, 1.86, '#ffcb45');
+    c.fillStyle = CIRUELA; c.fillRect(0, 0, 1000, 74); c.fillRect(0, 1259, 1000, 74); greca(c, 14, 10, 12, 1.86, '#ffcb45'); greca(c, 14, 1269, 12, 1.86, '#ffcb45'); { const v = volutaGrande(T_NOCHE); adorno(c, v, 985, 330, -1.95, 0.5); adorno(c, v, 290, 330, -1.2, 0.5, true); }
     const arco = (g: number) => { c.beginPath(); c.moveTo(330 - g, 1085 + g); c.lineTo(330 - g, 440); c.arc(637, 440, 307 + g, Math.PI, 0); c.lineTo(944 + g, 1085 + g); c.closePath(); c.fill(); };
     c.fillStyle = '#ffcb45'; arco(26); c.fillStyle = CIRUELA; arco(14); hueco(c, () => arco(0));
     pon(c, i.g3, 205, 1262, 1080); pon(c, i.oS, 880, 1130, 250); for (const [x, y, h] of [[640, 158, 120], [545, 172, 90], [735, 172, 90]]) pon(c, i.b2, x, y, h);
@@ -192,7 +234,7 @@ export const MARCOS: Marco[] = [
   { id: 'grupo', nombre: 'Foto de grupo', fondo: '#ffcb45', foto: [0, 0, 1000, 1200], usa: ['w3', 'w7', 'g3', 'aL', 'aR', 'zB', 'oS', 'zA', 'zF'], pintar(c, i) {
     const b = { borde: CREMA }; pon(c, i.w3, 150, 1215, 690, b); pon(c, i.w7, 868, 1215, 690, b);
     pon(c, i.zF, 105, 520, 400, { ...b, giro: 0.12 }); pon(c, i.zA, 900, 500, 380, { ...b, flip: true, giro: -0.06 });
-    onda(c, 1165, 14, this.fondo, 1.4); pon(c, i.aL, 235, 1222, 270, b); pon(c, i.oS, 770, 1222, 290, b); pon(c, i.zB, 500, 1216, 235, b);
+    { const v = volutaGrande(T_DIA); adorno(c, v, 20, 100, 0.1, 0.6, false, CREMA); adorno(c, v, 980, 100, -0.1, 0.6, true, CREMA); } onda(c, 1165, 14, this.fondo, 1.4); pon(c, i.aL, 235, 1222, 270, b); pon(c, i.oS, 770, 1222, 290, b); pon(c, i.zB, 500, 1216, 235, b);
     firma(c, 500, 1264, 62, CIRUELA);
   } },
 ];

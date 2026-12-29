@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { SOL_GUARDIAN } from './fondos';
+import { aLienzo, orbitas, solPastos } from './ornamentos';
 import type { Signo } from './ritual';
 import type { Titere } from './titere';
 
@@ -84,7 +86,8 @@ export class Imitador {
 export function pintarTelon(l: HTMLCanvasElement, W: number, H: number, sx: number, sy: number, r: number) {
   const k = Math.min(2, devicePixelRatio); l.width = W * k; l.height = H * k; const c = l.getContext('2d')!; c.scale(k, k); c.fillStyle = '#0f5560'; c.fillRect(0, 0, W, H);
   c.save(); c.translate(sx, sy); c.fillStyle = '#17707a'; const R = Math.hypot(W, H); for (let i = 0; i < 18; i++) { c.rotate(TAU / 18); c.beginPath(); c.moveTo(0, 0); c.lineTo(-R * 0.075, -R); c.lineTo(R * 0.075, -R); c.fill(); }
-  c.fillStyle = '#ffcb45'; for (let i = 0; i < 22; i++) { c.rotate(TAU / 22); c.beginPath(); c.moveTo(-r * 0.13, -r * 0.9); c.lineTo(0, -r * (i % 2 ? 1.22 : 1.38)); c.lineTo(r * 0.13, -r * 0.9); c.fill(); } c.beginPath(); c.arc(0, 0, r, 0, TAU); c.fill(); c.fillStyle = '#f58a4b'; c.beginPath(); c.arc(0, 0, r * 0.84, 0, TAU); c.fill(); c.restore();
+  c.restore(); c.save(); c.translate(sx, sy); c.save(); c.scale(r / 78, r / 78); aLienzo(c, orbitas(71, 84, 128, 6, ['#25b9c9', '#ffcb45', '#1f9c8a', '#f58a4b'], 0.9)); c.restore(); c.save(); c.scale((r * 1.45) / 100, (r * 1.45) / 100); aLienzo(c, solPastos(SOL_GUARDIAN)); c.restore();
+  for (const [q, k] of [[0.87, '#43102f'], [0.85, '#f58a4b']] as const) { c.fillStyle = k; c.beginPath(); c.arc(0, 0, r * q, 0, TAU); c.fill(); } c.restore();
   const loma = (y: number, a: number, f: number, col: string) => { c.fillStyle = col; c.beginPath(); c.moveTo(0, H); for (let x = 0; x <= W + 8; x += 8) c.lineTo(x, y + Math.sin((x / W) * 5 + f) * a); c.lineTo(W, H); c.fill(); };
   const y = sy + r * 1.02; loma(y - 26, 14, 0.6, '#0a424d'); loma(y + 16, 11, 3, '#a3163f'); loma(y + 84, 10, 5, '#43102f');
 }
