@@ -40,9 +40,24 @@ body[data-activo] #mira{opacity:0;scale:1.6}
 #escenas{pointer-events:auto;display:flex;gap:10px;overflow-x:auto;max-width:100%;padding:4px 16px;scrollbar-width:none}
 #escenas button{flex:none;border-radius:99px;padding:8px 18px;background:#1b0b33cc;font-weight:600;font-size:16px}
 #escenas button[aria-pressed=true]{background:var(--c);color:var(--t)}
-#foto{width:76px;height:76px;border-radius:50%;background:none;border:5px solid #fff;padding:5px}
+#mandos{display:grid;grid-template-columns:repeat(3,84px);place-items:center;gap:14px}
+#foto{width:56px;height:56px;border-radius:50%;background:none;border:4px solid #fff;padding:4px}
 #foto span{display:block;height:100%;border-radius:50%;background:#fff;transition:scale .12s}
 #foto:active span{scale:.85}
+#grabar{--p:0;width:82px;height:82px;border-radius:50%;padding:7px;background:conic-gradient(var(--amarillo) calc(var(--p)*360deg),#fff 0)}
+#grabar span{display:grid;place-items:center;height:100%;border-radius:50%;background:#1b0b33}
+#grabar span::before{content:'';width:46px;height:46px;border-radius:50%;background:#ff2f4b;transition:.2s}
+#grabar.va span::before{width:26px;height:26px;border-radius:7px}
+#mandos .redondo{width:52px;height:52px}
+.tacha,[aria-pressed=true] .ondas{display:none}[aria-pressed=true] .tacha{display:block}
+#resultado{border:0;padding:0;margin:auto;width:min(420px,calc(100vw - 32px));border-radius:26px;overflow:hidden;background:var(--turquesa);color:var(--tinta)}
+#resultado::backdrop{background:#1b0b33e6}
+#resultado video{display:block;width:100%;height:min(62vh,680px);object-fit:contain;background:#1b0b33}
+#resultado div{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:16px}
+#resultado .principal{grid-column:1/-1}
+#resultado a,#resultado button:not(.principal){display:grid;place-items:center;min-height:48px;border-radius:99px;background:#fff;font-weight:600;color:inherit;text-decoration:none}
+#resultado #descartar{background:none!important}
+[hidden]{display:none!important}
 #destello{position:absolute;inset:0;background:#fff;opacity:0}
 #destello.ya{animation:flash .45s}
 @keyframes flash{from{opacity:.9}}

@@ -8,6 +8,8 @@ import { suave, type Espectaculo } from './espectaculos/tipos';
 import { Confeti } from './confeti';
 import { Letrero } from './letrero';
 import { Seguidor } from './seguidor';
+import { Ritmo } from './ritmo';
+import { Grabador } from './grabador';
 import { crearDetector, enEspanol, type Caja } from './detector';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -21,7 +23,7 @@ const render = new THREE.WebGLRenderer({ canvas: lienzo, alpha: true, antialias:
 render.setPixelRatio(Math.min(devicePixelRatio, 2));
 const mundo = new THREE.Scene(), ojo = new THREE.PerspectiveCamera(50, 1, 0.1, 60);
 ojo.position.z = DIST;
-const confeti = new Confeti(), letrero = new Letrero(), raiz = new THREE.Group();
+const confeti = new Confeti(), letrero = new Letrero(), ritmo = new Ritmo(), grabador = new Grabador(), raiz = new THREE.Group();
 mundo.add(raiz, confeti.malla, letrero.grupo);
 const ancho = () => ALTO * ojo.aspect;
 function ajustar() {
@@ -35,7 +37,7 @@ mundo.add(portada.grupo);
 
 // Cada escena se construye la primera vez que se usa.
 const hechos = new Map<number, Espectaculo>();
-let elegida = 0, show: Espectaculo | null = null, tShow = 0, saliendo = 0;
+let elegida = 0, show: Espectaculo | null = null, tShow = 0, saliendo = 0, llego = false, pista = false;
 
 // ---------- Ancla: dónde está pegada la animación (píxeles de pantalla) ----------
 const ancla = { x: 0, y: 0, tam: 200 }, meta = { x: 0, y: 0, tam: 200 };
@@ -45,15 +47,27 @@ function aparecer(x: number, y: number, tam: number, texto: string) {
   Object.assign(meta, { x, y, tam }); Object.assign(ancla, meta);
   if (!hechos.has(elegida)) hechos.set(elegida, ESCENAS[elegida].crear());
   raiz.clear(); show = hechos.get(elegida)!; raiz.add(show.grupo);
-  tShow = 0; saliendo = 0; perdido = 0;
+  tShow = 0; saliendo = 0; perdido = 0; llego = false;
   document.body.dataset.activo = '';
-  const e = ESCENAS[elegida], p = aMundo(x, y);
+  letrero.limpiar();
+  ritmo.iniciar(!!ESCENAS[elegida].llegada);
+  decir(texto);
+}
+/** El momento fuerte: aterriza el ave, o de una vez en las demás escenas. */
+function llegar() {
+  llego = true;
+  const e = ESCENAS[elegida], p = raiz.position;
   confeti.lanzar(170, p.x, p.y, 9, e.confeti);
-  letrero.mostrar(e.letrero, ancho(), ALTO * 0.29);
+  // Con personaje, el letrero va por debajo para no taparle la cara
+  letrero.mostrar(e.letrero, ancho(), e.llegada ? Math.min(0.2, Math.max(-0.14, (p.y - 1.1 * raiz.scale.x) / ALTO)) * ALTO : ALTO * 0.29);
+  if (show?.tocar && !pista) { pista = true; decir('Toca el ave', 4000); }
+}
+function decir(texto: string, ms = 2600) {
   aviso.textContent = texto;
-  setTimeout(() => { if (aviso.textContent === texto) aviso.textContent = ''; }, 2600);
+  setTimeout(() => { if (aviso.textContent === texto) aviso.textContent = ''; }, ms);
 }
 function buscar() {
+  ritmo.callar();
   if (show && !saliendo) saliendo = 0.001;
   clase = ''; candidata = null; quieto = null;
   delete document.body.dataset.activo;
@@ -150,10 +164,12 @@ function mirar(ms: number, dt: number) {
 // ---------- Botones ----------
 function entrar(v: Vista) {
   vista = v; document.body.dataset.vista = v; portada.grupo.visible = v === 'inicio';
+  grabador.parar(); ritmo.callar();
   confeti.limpiar(); letrero.limpiar(); raiz.clear(); show = null; saliendo = 0;
   if (v === 'inicio') { apagarCamara(); pedido++; delete document.body.dataset.activo; } else buscar();
 }
 $('abrir').onclick = async () => {
+  ritmo.despertar();
   const b = $<HTMLButtonElement>('abrir'), err = $('error');
   b.disabled = true; b.textContent = 'Abriendo…'; err.hidden = true;
   try {
@@ -165,6 +181,7 @@ $('abrir').onclick = async () => {
   b.disabled = false; b.textContent = 'Abrir la cámara';
 };
 $('sin-camara').onclick = () => {
+  ritmo.despertar();
   entrar('demo');
   aparecer(innerWidth / 2, innerHeight * 0.46, 220, 'Toca donde quieras para repetir');
 };
@@ -180,6 +197,15 @@ $('girar').onclick = async () => {
 };
 lienzo.addEventListener('pointerup', (e) => {
   if (vista === 'inicio') return;
+  ritmo.despertar();
+  if (show?.tocar && !saliendo && llego) {
+    const a = aMundo(e.clientX, e.clientY), s = raiz.scale.x;
+    if (Math.hypot(a.x - raiz.position.x, a.y - raiz.position.y - 0.4 * s) < 1.7 * s) {
+      show.tocar(); ritmo.golpear(); pista = true;
+      confeti.lanzar(120, raiz.position.x, raiz.position.y + 0.4 * s, 10, ESCENAS[elegida].confeti);
+      return;
+    }
+  }
   clase = '';
   if (vista === 'camara') {
     if (!video.videoWidth) return;
@@ -200,15 +226,20 @@ $('escenas').append(...ESCENAS.map((e, i) => {
   };
   return b;
 }));
-$('foto').onclick = () => {
-  const c = document.createElement('canvas'), x = c.getContext('2d')!;
-  c.width = lienzo.width; c.height = lienzo.height;
+/** Pinta la cámara y encima la animación recién dibujada. */
+function componerCuadro(x: CanvasRenderingContext2D) {
+  const { width: w, height: h } = x.canvas;
   if (vista === 'camara' && video.videoWidth) {
-    const { s, dx, dy } = encaje(), k = c.width / innerWidth;
-    x.save(); if (espejo) { x.translate(c.width, 0); x.scale(-1, 1); }
+    const { s, dx, dy } = encaje(), k = w / innerWidth;
+    x.save(); if (espejo) { x.translate(w, 0); x.scale(-1, 1); }
     x.drawImage(video, dx * k, dy * k, video.videoWidth * s * k, video.videoHeight * s * k); x.restore();
-  } else { x.fillStyle = '#5b2bd0'; x.fillRect(0, 0, c.width, c.height); x.fillStyle = '#3a1794'; x.fillRect(0, c.height * 0.58, c.width, c.height); }
-  render.render(mundo, ojo); x.drawImage(lienzo, 0, 0);
+  } else { x.fillStyle = '#5b2bd0'; x.fillRect(0, 0, w, h); x.fillStyle = '#3a1794'; x.fillRect(0, h * 0.58, w, h); }
+  x.drawImage(lienzo, 0, 0, w, h);
+}
+$('foto').onclick = () => {
+  const c = document.createElement('canvas');
+  c.width = lienzo.width; c.height = lienzo.height;
+  render.render(mundo, ojo); componerCuadro(c.getContext('2d')!);
   const d = $('destello'); d.classList.remove('ya'); void d.offsetWidth; d.classList.add('ya');
   c.toBlob(async (b) => {
     if (!b) return;
@@ -220,14 +251,48 @@ $('foto').onclick = () => {
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   }, 'image/jpeg', 0.92);
 };
-document.addEventListener('visibilitychange', () => { if (!document.hidden && flujo) video.play().catch(() => {}); });
+const resultado = $<HTMLDialogElement>('resultado'), repetir = $<HTMLVideoElement>('repetir');
+let clip: File | null = null;
+$('grabar').hidden = !Grabador.disponible();
+$('grabar').onclick = () => {
+  if (grabador.activo) { grabador.parar(); return; }
+  ritmo.despertar();
+  try {
+    grabador.empezar(innerWidth, innerHeight, ritmo.paraGrabar(), (f) => {
+      $('grabar').classList.remove('va'); $('grabar').style.setProperty('--p', '0');
+      $('grabar').setAttribute('aria-label', 'Grabar video de 10 segundos');
+      if (!f) { decir('No se pudo grabar el video'); return; }
+      if (vista === 'inicio') return;
+      clip = f;
+      repetir.src = URL.createObjectURL(f);
+      const g = $<HTMLAnchorElement>('guardar'); g.href = repetir.src; g.download = f.name;
+      $('compartir').hidden = !navigator.canShare?.({ files: [f] });
+      ritmo.silenciar(true); resultado.showModal(); repetir.play().catch(() => {});
+    });
+    $('grabar').classList.add('va'); $('grabar').setAttribute('aria-label', 'Detener la grabación');
+  } catch (e) { console.warn(e); grabador.parar(); decir('Este navegador no deja grabar video'); }
+};
+$('compartir').onclick = async () => {
+  if (!clip) return;
+  try { await navigator.share({ files: [clip] }); } catch (e) { if ((e as Error).name !== 'AbortError') $('compartir').hidden = true; }
+};
+$('descartar').onclick = () => resultado.close();
+resultado.onclose = () => {
+  repetir.pause(); URL.revokeObjectURL(repetir.src); repetir.removeAttribute('src'); clip = null;
+  ritmo.silenciar($('sonido').getAttribute('aria-pressed') === 'true');
+};
+$('sonido').onclick = () => {
+  const si = !ritmo.mudo; ritmo.silenciar(si); ritmo.despertar();
+  $('sonido').setAttribute('aria-pressed', String(si));
+};
+document.addEventListener('visibilitychange', () => { if (document.hidden) { grabador.parar(); return; } if (vista !== 'inicio') ritmo.despertar(); if (flujo) video.play().catch(() => {}); });
 
 // ---------- Bucle ----------
 let antes = performance.now(), t = 0;
 render.setAnimationLoop((ms) => {
-  const dt = Math.min(0.05, Math.max(0, (ms - antes) / 1000)); antes = ms; t += dt;
+  const real = Math.min(0.5, Math.max(0, (ms - antes) / 1000)), dt = Math.min(0.05, real); antes = ms; t += dt;
   if (vista === 'inicio') {
-    portada.actualizar(t, dt);
+    portada.actualizar(t, dt, t);
     const lado = innerWidth >= 800;
     portada.grupo.position.set(lado ? ancho() * 0.23 : 0, lado ? 0.2 : ALTO * 0.2, 0);
     portada.grupo.scale.setScalar(lado ? Math.min(1.45, ancho() / 9.5) : Math.min(1.1, ancho() / 5));
@@ -235,16 +300,22 @@ render.setAnimationLoop((ms) => {
   }
   if (vista === 'camara') mirar(ms, dt);
   if (show) {
-    tShow += dt; show.actualizar(tShow, dt);
+    tShow += real; show.actualizar(tShow, dt, ritmo.fase);
     const k = 1 - Math.exp(-14 * dt);
     ancla.x += (meta.x - ancla.x) * k; ancla.y += (meta.y - ancla.y) * k; ancla.tam += (meta.tam - ancla.tam) * k * 0.3;
     const p = aMundo(ancla.x, ancla.y), cabe = Math.min(1.25, ancho() / 4.7);
     let s = cabe * Math.min(1.15, Math.max(0.75, (ancla.tam / innerHeight) * 2.4));
     if (saliendo) { saliendo += dt; s *= 1 - suave(saliendo / 0.35); if (saliendo > 0.35) { raiz.clear(); show = null; saliendo = 0; } }
     raiz.position.set(p.x, p.y, 0); raiz.scale.setScalar(Math.max(0.001, s));
-    if (show) confeti.llover(dt, ancho() * 1.2, ALTO, ESCENAS[elegida].confeti, ESCENAS[elegida].lluvia);
+    if (show && !llego && !saliendo && tShow >= (ESCENAS[elegida].llegada ?? 0)) llegar();
+    if (show && llego) confeti.llover(dt, ancho() * 1.2, ALTO, ESCENAS[elegida].confeti, ESCENAS[elegida].lluvia);
   }
   confeti.actualizar(dt, t); letrero.actualizar(dt);
   render.render(mundo, ojo);
+  if (grabador.activo) {
+    componerCuadro(grabador.ctx);
+    $('grabar').style.setProperty('--p', String(grabador.avance));
+    if (grabador.avance >= 1) grabador.parar();
+  }
 });
 document.fonts.load("150px 'Bowlby One'");

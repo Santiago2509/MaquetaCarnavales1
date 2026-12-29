@@ -1,9 +1,14 @@
 import * as THREE from 'three';
 import { pluma, textura, TINTA, vec } from '../texturas';
+import { Confeti } from '../confeti';
+import { INTRO } from '../musica';
 import { limitar, rebote, suave, type Espectaculo } from './tipos';
 
-/** Ave de carroza: alas en tres capas, cola larga, penacho y sol giratorio detrás. */
-export function crearAve(conSol = true): Espectaculo {
+/** Vuelo de llegada: viene del fondo, cruza, pasa pegada a la cámara y vuelve a posarse. */
+const RUTA = new THREE.CatmullRomCurve3([[-3.5, 5, -30], [2.4, 2.2, -14], [1.1, -0.2, -3], [-0.2, -0.3, 4.4], [-1.3, 1.5, 1], [0.6, 1.9, -1.5], [0, 0.45, 0.2]].map(([x, y, z]) => new THREE.Vector3(x, y, z)));
+
+/** Ave de carroza: alas en tres capas, cola larga, penacho, sol giratorio y cola gigante al tocarla. */
+export function crearAve(conVuelo = false): Espectaculo {
   const grupo = new THREE.Group(), ave = new THREE.Group();
   const tiempo = { value: 0 };
   grupo.add(ave);
@@ -113,28 +118,76 @@ export function crearAve(conSol = true): Espectaculo {
         gl_FragColor=vec4(c,d); }`,
   }));
   sol.position.set(0, 0.35, -0.7); sol.renderOrder = -1;
-  if (conSol) grupo.add(sol);
+  grupo.add(sol);
+
+  // Cola gigante: tres vueltas de plumas que se abren detrás al tocar el ave
+  const rueda = new THREE.Group(), radios: P[] = []; rueda.position.set(0, 0.1, -0.35); rueda.visible = false;
+  [[25, 3.1, 0.5, 2.55], [22, 2.45, 0.46, 2.45], [17, 1.8, 0.4, 2.3]].forEach(([n, l, w, abre], k) => {
+    const g = geo(w, l), mat = [M.cola1, M.cola2, M.media][k];
+    for (let i = 0; i < n; i++) {
+      const m = new THREE.Mesh(g, mat); m.position.z = k * 0.07 + (i % 2) * 0.02;
+      radios.push({ m, ang: ((i / (n - 1)) * 2 - 1) * abre, i: k, lado: 1 }); rueda.add(m);
+    }
+  });
+  ave.add(rueda);
+
+  // Plumas que va soltando
+  const sueltas = new Confeti(110, new THREE.PlaneGeometry(0.17, 0.62), new THREE.MeshBasicMaterial({ map: M.larga.map, alphaTest: 0.5, side: THREE.DoubleSide }), 1.5);
+  if (conVuelo) grupo.add(sueltas.malla);
+  const TONOS = ['#ffffff', '#ffd0f0', '#c8fff4', '#fff2b0'], pos = new THREE.Vector3(), tan = new THREE.Vector3();
+  let toque = 99, posada = false;
 
   return {
     grupo,
-    actualizar(t) {
+    tocar() {
+      if (!posada) return;
+      if (toque > 4.6) toque = 0; else if (toque > 0.9) toque = 0.9;   // tocar otra vez la mantiene abierta
+      sueltas.lanzar(26, 0, 0.4, 7, TONOS, 0.6);
+    },
+    actualizar(t, dt, fase) {
       tiempo.value = t;
-      const sale = rebote(t / 1.1), abre = rebote((t - 0.45) / 1.3), w = t * 3.4;
-      (sol.material as THREE.ShaderMaterial).uniforms.uE.value = rebote((t - 0.25) / 1);
-      ave.scale.setScalar(Math.max(0.001, sale));
-      ave.position.set(Math.sin(t * 0.9) * 0.14, 0.45 + (1 - suave(t / 0.9)) * -1.2 - Math.sin(w) * 0.11, 0.2);
-      ave.rotation.set(Math.sin(t * 0.7) * 0.1, Math.sin(t * 0.8) * 0.32, Math.sin(t * 0.9) * 0.05);
+      const llega = conVuelo ? INTRO : 0, tp = t - llega;               // tp: segundos desde que se posó
+      if (t <= dt * 1.5) { toque = 99; posada = false; sueltas.limpiar(); }
+      if (tp >= 0 && !posada) { posada = true; if (conVuelo) sueltas.lanzar(30, 0, 0.4, 7, TONOS); }
+      toque += dt;
+      const vuela = conVuelo ? 1 - suave(tp / 0.7 + 0.5) : 0;
+      const compas = fase * Math.PI, w = compas, golpe = Math.exp(-5 * (fase - Math.floor(fase)));
+      const abre = conVuelo ? 1 : rebote((t - 0.45) / 1.3), sale = conVuelo ? 1 : rebote(t / 1.1);
+      (sol.material as THREE.ShaderMaterial).uniforms.uE.value = rebote((tp - (conVuelo ? 0 : 0.25)) / 1) * (0.94 + 0.09 * golpe);
+
+      // Baile: se mece un golpe a cada lado y rebota en el bombo
+      const baila = suave(tp / 0.8), y = 0.45 + (conVuelo ? 0 : (1 - suave(t / 0.9)) * -1.2) - golpe * 0.13 * baila + Math.sin(w) * -0.05;
+      ave.scale.setScalar(Math.max(0.001, sale * (1 + golpe * 0.035 * baila)));
+      ave.position.set(Math.sin(compas) * 0.2 * baila, y, 0.2);
+      ave.rotation.set(Math.sin(t * 0.7) * 0.1, Math.sin(compas / 2) * 0.34 * baila, Math.sin(compas) * -0.11 * baila);
+      if (tp < 0) {
+        const u = t / llega, k = 1 - (1 - u) ** 1.15;
+        RUTA.getPoint(k, pos); RUTA.getTangent(k, tan);
+        const q = 1 - suave((u - 0.8) / 0.2);
+        ave.position.copy(pos);
+        ave.rotation.set(-tan.y * 0.45 * q, tan.x * 0.8 * q, -tan.x * 0.75 * q);
+        if (pos.z > -16 && Math.random() < dt * 16) sueltas.lanzar(1, pos.x, pos.y - 0.4, 1.2, TONOS, pos.z);
+      } else if (conVuelo && Math.random() < dt * 0.7) sueltas.lanzar(1, Math.random() * 3 - 1.5, 0.9, 0.8, TONOS, 0.5);
+      if (conVuelo) sueltas.actualizar(dt, t);
+
       alas.forEach((a, j) => {
         const s = j ? 1 : -1;
-        a.rotation.set(0, -s * (0.12 + Math.sin(w - 0.5) * 0.4), s * (Math.sin(w) * 0.2 - (1 - abre) * 0.9));
+        a.rotation.set(0, -s * (0.12 + Math.sin(w - 0.5) * (0.4 + vuela * 0.35)), s * (Math.sin(w) * (0.2 + vuela * 0.22) - (1 - abre) * 0.9));
       });
       for (const { m, ang, i, lado } of plumas) {
         const cerrado = -2.75, a = cerrado + (ang - cerrado) * limitar(abre, 0, 1.15) + Math.sin(w - 0.7 - i * 0.13) * 0.09;
         m.rotation.z = lado * a;
       }
-      for (const { m, ang, i } of cola) m.rotation.z = Math.PI + (ang - Math.PI) * abre + Math.sin(t * 1.9 - i * 0.35) * 0.06;
-      for (const { m, ang, i } of cresta) m.rotation.z = ang * abre + Math.sin(t * 2.7 - i * 0.4) * 0.05;
-      cabeza.rotation.set(Math.sin(w + 0.6) * 0.08, Math.sin(t * 1.3) * 0.25, Math.sin(t * 1.7) * 0.1);
+      // Cola gigante
+      const r = toque < 5 ? rebote(toque / 0.9) * (1 - suave((toque - 4) / 0.8)) : 0;
+      rueda.visible = r > 0.001;
+      if (rueda.visible) for (const { m, ang, i: k } of radios) {
+        m.rotation.z = Math.PI + (ang - Math.PI * Math.sign(ang || 1)) * r + Math.sin(compas * 2 - Math.abs(ang) * 2 - k) * 0.03;
+        m.scale.setScalar(Math.max(0.001, r * (1 + 0.07 * golpe * (k + 1) * 0.6)));
+      }
+      for (const { m, ang, i } of cola) m.rotation.z = Math.PI + (ang - Math.PI) * abre * (1 + golpe * 0.18 * baila) + Math.sin(compas - i * 0.35) * 0.07;
+      for (const { m, ang, i } of cresta) m.rotation.z = ang * abre * (1 + golpe * 0.25) + Math.sin(t * 2.7 - i * 0.4) * 0.05;
+      cabeza.rotation.set(golpe * 0.2 * baila, Math.sin(compas / 2) * 0.25, Math.sin(compas) * 0.13);
     },
   };
 }

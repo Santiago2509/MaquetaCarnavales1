@@ -23,6 +23,8 @@ En el computador abre `https://localhost:5173`. En el celular, conectado al mism
 | Animaciones | `src/espectaculos/` | Three.js, todo dibujado por código |
 | Reconocer objetos | `src/detector.ts` | MediaPipe (80 clases, corre en el dispositivo) |
 | Pegarse a lo que sea | `src/seguidor.ts` | Comparación de imagen cuadro a cuadro |
+| Música | `src/musica.ts`, `src/ritmo.ts` | Ritmo original en 6/8 sintetizado por código; marca el paso del ave |
+| Video para compartir | `src/grabador.ts` | 10 segundos de cámara, animación y música |
 | Cámara, foto, botones | `src/main.ts` | API del navegador, TypeScript, Vite |
 
 El video no sale del dispositivo.
