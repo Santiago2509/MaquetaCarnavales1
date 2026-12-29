@@ -33,7 +33,7 @@ Para agregar una escena, crea un archivo en `src/espectaculos/` que devuelva `{ 
 
 `public/models/efficientdet_lite0.tflite` es el modelo EfficientDet-Lite0 publicado por Google para MediaPipe.
 
-La canción no está en el repositorio mientras se confirma el permiso; sin ella la app funciona en silencio. Va en `public/musica/un-pasito-de-carnaval.mp3` y se prepara desde el original así:
+«Un pasito de Carnaval» es de Amaru de Colombia y se usa aquí con permiso; no se puede reutilizar sin el suyo. El archivo `public/musica/un-pasito-de-carnaval.mp3` se preparó desde el original así:
 
 ```bash
 ffmpeg -i original.mp3 -t 198.312 -af "afade=t=out:st=196.3:d=2,volume=-1.5dB" -ac 1 -ar 44100 -b:a 112k public/musica/un-pasito-de-carnaval.mp3
