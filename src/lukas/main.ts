@@ -1,3 +1,4 @@
+import { armar as armarFondos } from './armado';
 import '@fontsource/caprasimo/400.css';
 import '@fontsource-variable/figtree';
 import './estilos.css';
@@ -20,7 +21,7 @@ const RAIZ = new URL('../', document.baseURI).href, FOTOS = RAIZ + 'lukas/';
 const lienzo = $<HTMLCanvasElement>('lienzo'), video = $<HTMLVideoElement>('video'), aviso = $('aviso');
 const quieto = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const ritmo = new Ritmo(RAIZ), grabador = new Grabador(60);
-const medirFondos = montarFondos($('fondos'));
+const medirFondos = montarFondos($('fondos')), armado = quieto ? null : armarFondos($('fondos'));
 
 // ---------- Mundo: 10 unidades de alto = una pantalla ----------
 const ALTO = 10, DIST = ALTO / 2 / Math.tan((16 * Math.PI) / 180);
@@ -65,12 +66,29 @@ for (const [a, x, y] of [[A.agua, 500, 22], [A.monte, 700, 22]] as const) for (c
 }
 const seccion = (id: string) => { const s = $(id); return { top: s.offsetTop, h: s.offsetHeight }; };
 let H = innerHeight, medidas: Record<string, { top: number; h: number }> = {}, anchoAntes = 0;
+/** En la página el lienzo va pegado al documento, con sobra arriba y abajo: así el navegador desplaza muñecos y fondo juntos, sin temblor. */
+let ancla = 0, altoLienzo = H, sobra = 0, scrollPrevio = scrollY;
+function enmarcar() {
+  if (camara) { lienzo.style.cssText = ''; altoLienzo = H; ancla = 0; ojo.clearViewOffset(); }
+  else { sobra = Math.round(H * (angosta() ? 0.35 : 0.2)); altoLienzo = H + 2 * sobra; ancla = -1; lienzo.style.cssText = `position:absolute;inset:0 auto auto 0;height:${altoLienzo}px`; }
+  render.setSize(innerWidth, altoLienzo, false); ojo.aspect = innerWidth / H; ojo.updateProjectionMatrix(); if (!camara) anclar();
+}
+/** Muda el lienzo solo cuando la pantalla se acerca a su borde, y lo adelanta hacia donde va el dedo. */
+function anclar() {
+  const y = scrollY, v = y - scrollPrevio, holgura = sobra * 0.4, fin = medidas.fotos ? medidas.fotos.top + medidas.fotos.h : Infinity; scrollPrevio = y;
+  if (ancla < 0 || y < ancla + holgura || y + H > ancla + altoLienzo - holgura) {
+    const nueva = Math.round(THREE.MathUtils.clamp(y - sobra + THREE.MathUtils.clamp(v * 8, -sobra * 0.6, sobra * 0.6), 0, Math.max(0, fin - altoLienzo)));
+    if (nueva !== ancla) { ancla = nueva; lienzo.style.transform = `translate3d(0,${ancla}px,0)`; }
+  }
+  // La cámara sigue al scroll; la ventana de dibujo es la del lienzo
+  ojo.position.y = (-y / H) * ALTO - ALTO / 2; ojo.setViewOffset(innerWidth, H, 0, ancla - y, innerWidth, altoLienzo);
+}
 function ajustar() {
   // En el celular la barra del navegador aparece y desaparece: no se recalcula por eso.
   if (innerWidth === anchoAntes && Math.abs(innerHeight - H) < 130 && !camara) return;
-  anchoAntes = innerWidth; H = lienzo.clientHeight || innerHeight;
-  render.setSize(innerWidth, H, false); ojo.aspect = innerWidth / H; ojo.updateProjectionMatrix(); medirFondos();
+  anchoAntes = innerWidth; lienzo.style.cssText = ''; H = lienzo.clientHeight || innerHeight; ojo.aspect = innerWidth / H; medirFondos();
   for (const a of actores) medidas[a.sec] ??= seccion(a.sec); for (const k in medidas) medidas[k] = seccion(k);
+  medidas.fotos = seccion('fotos'); enmarcar(); armado?.medir();
   for (const a of actores) {
     const T = tablado(a.sec), f = a.t.f;
     if (a.foto) { // conservan el lugar exacto que tienen en la escultura
@@ -149,7 +167,7 @@ const taller = new Taller(A, util, (n, chico) => {
 
 // ---------- Toques en la página ----------
 const rayo = new THREE.Raycaster(), punto = new THREE.Vector2();
-function apuntar(x: number, y: number) { punto.set((x / innerWidth) * 2 - 1, 1 - (y / H) * 2); rayo.setFromCamera(punto, ojo); return rayo.ray; }
+function apuntar(x: number, y: number) { punto.set((x / innerWidth) * 2 - 1, 1 - ((camara ? y : y + scrollY - ancla) / altoLienzo) * 2); rayo.setFromCamera(punto, ojo); return rayo.ray; }
 const enPlano = (r: THREE.Ray) => r.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), new THREE.Vector3())!;
 /** Safari en iPhone no manda "click" fuera de los botones: se detecta el toque a mano, sin confundirlo con deslizar. */
 let baja: { x: number; y: number; t: number; id: number } | null = null;
@@ -245,7 +263,7 @@ $('llevar').onclick = async () => {
 };
 $('salir').onclick = () => {
   const volver = imita ? 'imitar' : 'llevar'; pedido++; grabador.parar(); apagar(); limpiar(); camara = false; if (imita) { imita = false; lado = ladoAntes; copia?.soltar(); grupoCopia.visible = ritual!.grupo.visible = false; decir(''); } $('camara').hidden = true; document.body.classList.remove('en-camara', 'imita');
-  if (!conMusica) ritmo.callar(); scrollTo(0, scrollAntes); $(volver).focus({ preventScroll: true });
+  if (!conMusica) ritmo.callar(); scrollTo(0, scrollAntes); enmarcar(); $(volver).focus({ preventScroll: true });
 };
 $('girar').onclick = async () => { const antes = lado; lado = lado === 'user' ? 'environment' : 'user'; limpiar(); try { if (imita) { copia!.soltar(); ritual!.soltar(); await abrir(960, 720); acomodarCopia(); } else { await abrir(); aparecer(); } } catch { lado = antes; abrir().catch(() => decir('Se cortó la cámara. Sal y vuelve a entrar.')); } };
 function limpiar() { for (const i of invitados) escenaCam.remove(i.g); invitados.length = 0; sigue = null; $('quitar').hidden = true; lluviaCam.limpiar(); }
@@ -404,9 +422,9 @@ render.setAnimationLoop((ms) => {
     if (grabador.activo) { componer(grabador.ctx); $('grabar').style.setProperty('--p', String(grabador.avance)); $('tiempo').textContent = `0:${String(grabador.segundos).padStart(2, '0')}`; if (grabador.avance >= 1) grabador.parar(); }
     return;
   }
-  const arriba = (-scrollY / H) * ALTO; ojo.position.y = arriba - ALTO / 2;
+  anclar(); armado?.actualizar(scrollY, H, dt); const arriba = (-scrollY / H) * ALTO, techo = (-ancla / H) * ALTO, piso = techo - (altoLienzo / H) * ALTO;
   for (const a of actores) {
-    a.visible = a.grupo.visible = a.pos.y < arriba + 1 && a.pos.y + a.esc * 1.3 > arriba - ALTO;
+    a.visible = a.grupo.visible = a.pos.y < techo + 1 && a.pos.y + a.esc * 1.3 > piso;
     if (!a.visible) continue;
     a.t.mira.x += (mirada.x - a.t.mira.x) * dt * 3; a.t.mira.y += (mirada.y - a.t.mira.y) * dt * 3;
     a.t.actualizar(t, dt, a.sec === 'fiesta' ? Math.max(baile, 0.22) : baile * 0.8, ritmo.activo ? fase : t * 1.1);
