@@ -2,7 +2,7 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
 html{background:#f4b3cd}
-body{margin:0;color:var(--ciruela);font:500 18px/1.5 'Figtree Variable',system-ui,sans-serif;overflow-x:clip;-webkit-user-select:none;user-select:none}
+body{margin:0;touch-action:manipulation;-webkit-touch-callout:none;color:var(--ciruela);font:500 18px/1.5 'Figtree Variable',system-ui,sans-serif;overflow-x:clip;-webkit-user-select:none;user-select:none}
 #fondos{position:absolute;inset:0 0 auto;overflow:hidden;z-index:0}
 #fondos>div{position:absolute;left:0;right:0}
 #fondos .capa{position:absolute;inset:0;overflow:hidden}
@@ -17,10 +17,11 @@ body{margin:0;color:var(--ciruela);font:500 18px/1.5 'Figtree Variable',system-u
 #pagina section>div{max-width:480px}
 h1,h2{font-family:Caprasimo,Georgia,serif;font-weight:400;margin:0;line-height:.94;text-wrap:balance;letter-spacing:-.01em}
 h1{font-size:clamp(58px,17.5vw,132px)}h2{font-size:clamp(46px,13vw,96px)}
-#pagina p{margin:14px 0 0;max-width:36ch}
+#pagina p{text-wrap:pretty;margin:14px 0 0;max-width:36ch}
 #portada>div{padding-top:calc(26px + env(safe-area-inset-top))}
 #pagina section:not(#portada){padding-top:max(78px,calc(62px + env(safe-area-inset-top)))}
 #zariguenas,#fiesta{color:var(--crema)}
+#pagina #zariguenas{min-height:740px}
 #cuenta{font-weight:700}
 button,a#guardar{font:inherit;font-weight:700;color:inherit;border:0;cursor:pointer;min-height:48px;border-radius:14px;padding:10px 20px;background:var(--crema);color:var(--ciruela)}
 button:focus-visible,a:focus-visible{outline:3px solid var(--sol);outline-offset:3px}
@@ -31,7 +32,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--sol);outline-offset
 body.en-camara{overflow:hidden;background:#0f8073}
 body.en-camara #pagina,body.en-camara #fondos{visibility:hidden}
 body.en-camara.con-video #video{display:block}
-#camara{position:fixed;inset:0;z-index:3;color:#fff;pointer-events:none}
+#camara{position:fixed;inset:0;z-index:3;color:#fff;touch-action:none}
 #camara button{pointer-events:auto}
 #camara header{position:absolute;inset:calc(14px + env(safe-area-inset-top)) 16px auto;display:flex;justify-content:space-between;align-items:center}
 .redondo{width:50px;height:50px;padding:0;display:grid;place-items:center;border-radius:16px;background:#43102fcc;color:#fff}
@@ -39,7 +40,7 @@ body.en-camara.con-video #video{display:block}
 #aviso{position:absolute;left:0;right:0;top:calc(84px + env(safe-area-inset-top));margin:auto;width:fit-content;max-width:calc(100% - 32px);padding:10px 18px;border-radius:14px;background:#43102fd9;text-align:center;font-size:17px}
 #aviso:empty{display:none}
 #camara footer{position:absolute;inset:auto 0 0;padding:20px 0 calc(16px + env(safe-area-inset-bottom));display:grid;justify-items:center;gap:14px;background:linear-gradient(#0000,#0008)}
-#elenco{display:flex;gap:10px;max-width:100%;overflow-x:auto;padding:4px 16px;scrollbar-width:none;pointer-events:auto}
+#elenco{touch-action:pan-x;display:flex;gap:10px;max-width:100%;overflow-x:auto;padding:4px 16px;scrollbar-width:none;pointer-events:auto}
 #elenco button{flex:none;width:76px;height:84px;padding:5px;border-radius:18px;background:var(--c);border:4px solid #0000}
 #elenco button[aria-pressed=true]{border-color:#fff}
 #elenco img{width:100%;height:100%;object-fit:contain;display:block;pointer-events:none}

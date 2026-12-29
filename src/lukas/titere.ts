@@ -15,7 +15,7 @@ export interface Ficha {
   /** Tono del párpado; si falta, se toma la piel de encima del ojo. */
   parpado?: string;
   /** Cómo reacciona al tocarlo. */
-  gracia: 'salto' | 'vuelta' | 'saludo' | 'trepar' | 'columpio';
+  gracia: 'salto' | 'vuelta' | 'saludo' | 'columpio';
   tono: number; relieve?: number;
 }
 const MAX = 8, cargador = new THREE.TextureLoader();
@@ -53,6 +53,8 @@ export class Titere {
   /** Hacia dónde mira, de -1 a 1. */
   mira = { x: 0, y: 0 };
   accion = 99; empuje = 0;
+  /** Actuación: ángulos extra por hueso y movimiento del cuerpo, los pone el guion de cada escena. */
+  pose: Record<string, number> = {}; cuerpo = { x: 0, y: 0, giro: 0, est: 0 };
   private u: Record<string, THREE.IUniform>; private semilla = Math.random() * 50;
   private parp = 2 + Math.random() * 3; private oreja = 1 + Math.random() * 3; private tocada = 99;
 
@@ -91,6 +93,19 @@ export class Titere {
     const u = (p.x + bx) / W, v = (by - p.y);
     return Math.hypot((u - 0.5) * 2, (v - 0.5) * 2) < 1.12;
   }
+  /** Dónde quedó en el mundo un punto de la foto (una mano, un pincel) con la pose actual. */
+  punto(px: number, py: number, o = new THREE.Vector3()) {
+    const f = this.f; let x = px - f.x, y = py - f.y; const X = x, Y = y;
+    for (let i = 0; i < f.huesos.length; i++) {
+      const P = this.u.uP.value[i] as THREE.Vector4, C = this.u.uC.value[i] as THREE.Vector4, R = this.u.uR.value[i] as number, bx = C.z - C.x, by = C.w - C.y;
+      const t = THREE.MathUtils.clamp(((X - C.x) * bx + (Y - C.y) * by) / Math.max(1, bx * bx + by * by), 0, 1), w = 1 - THREE.MathUtils.smoothstep(Math.hypot(X - C.x - bx * t, Y - C.y - by * t), R * 0.6, R * 1.4);
+      const g = P.z * w * THREE.MathUtils.lerp(1, t * t * 1.6 + t * 0.2, P.w), c = Math.cos(g), s = Math.sin(g), dx = x - P.x, dy = y - P.y;
+      x = c * dx - s * dy + P.x; y = s * dx + c * dy + P.y;
+    }
+    const B = this.u.uBase.value as THREE.Vector2, S = this.u.uResp.value as THREE.Vector2; x += this.u.uLado.value * (B.y - y);
+    this.malla.updateWorldMatrix(true, false);
+    return this.malla.localToWorld(o.set(((x - B.x) * S.x) / f.h, ((B.y - y) * S.y) / f.h, 0));
+  }
   /** baile: 0 a 1. fase: golpes de la canción, los pares son los fuertes. */
   actualizar(t: number, dt: number, baile: number, fase: number) {
     const s = this.semilla, T = t + s, g = this.f.gracia, a = this.accion += dt; this.tocada += dt;
@@ -107,10 +122,10 @@ export class Titere {
       if (n === 'cabeza') ang = Math.sin(T * 0.9) * 0.045 * calma + mece * 0.13 + golpe * 0.05 + this.mira.x * 0.07 + onda * 0.08;
       else if (n === 'oreja') ang = tic + Math.sin(T * 1.3 + i) * 0.04 + golpe * 0.22 + onda * 0.25;
       else if (n === 'cola') ang = Math.sin(T * 1.6) * 0.3 * calma + Math.sin(fase * Math.PI - 0.8) * baile * 0.45 + onda * 0.5;
-      else if (n === 'brazo') ang = Math.sin(T * 1.1 + i * 1.7) * 0.06 * calma + Math.sin(fase * Math.PI + i * 2) * baile * 0.22 + onda * 0.34;
-      else if (n === 'pierna') ang = Math.sin(T * 1.2 + i * 2.1) * 0.07 * calma + Math.sin(fase * Math.PI + i * 2.4) * baile * 0.22 + onda * 0.2;
+      else if (n === 'brazo' || n === 'mano') ang = Math.sin(T * 1.1 + i * 1.7) * 0.06 * calma + Math.sin(fase * Math.PI + i * 2) * baile * 0.22 + onda * 0.34;
+      else if (n === 'pierna' || n === 'apoyo') ang = Math.sin(T * 1.2 + i * 2.1) * 0.07 * calma + Math.sin(fase * Math.PI + i * 2.4) * baile * 0.22 + onda * 0.2;
       else if (n === 'falda') ang = Math.sin(T * 0.8) * 0.02 + mece * 0.09 + onda * 0.05;
-      this.u.uP.value[i].z = ang * k;
+      this.u.uP.value[i].z = ang * k + (this.pose[n] ?? 0);
     });
     // Aplastar y estirar: le quita lo tieso al salto
     let y = 0, est = 0, giro = 0, yaw = this.mira.x * 0.32 + Math.sin(T * 0.6) * 0.14 * calma + mece * 0.2, x = 0;
@@ -123,19 +138,16 @@ export class Titere {
         if (g === 'vuelta') giro = -(v * v * (3 - 2 * v)) * Math.PI * 2;
       } else if (g === 'saludo') est = Math.sin(f * Math.PI * 3) * 0.03 * (1 - f);
     }
-    if (g === 'trepar' && a < 2.6) { // sale corriendo por el tronco y vuelve
-      const f = a / 2.6; y = f < 0.4 ? (f / 0.4) ** 2 * 1.7 : f < 0.6 ? 1.7 : (1 - (f - 0.6) / 0.4) ** 2 * 1.7;
-      x = Math.sin(a * 22) * 0.025; est = Math.sin(a * 22) * 0.05;
-    }
+    y += this.cuerpo.y; x += this.cuerpo.x;
     y += Math.abs(Math.sin(fase * Math.PI)) * 0.06 * baile;
-    const res = Math.sin(T * 1.7) * 0.012 * calma - golpe * 0.045 + est;
+    const res = Math.sin(T * 1.7) * 0.012 * calma - golpe * 0.045 + est + this.cuerpo.est;
     this.u.uResp.value.set(1 - res * 0.7, 1 + res);
     this.u.uLado.value = Math.sin(T * 0.7) * 0.012 * calma + mece * 0.075;
     this.u.uLuz.value.set(0.5 + this.mira.x * 1.2 + Math.sin(T * 0.5) * 0.4, 0.9 + this.mira.y);
     this.u.uBrillo.value = this.tocada < 0.3 ? 1 - this.tocada / 0.3 : 0;
     this.malla.rotation.set(-this.mira.y * 0.14, yaw, 0);
     if (giro) { const c = 0.45; this.malla.position.set(Math.sin(giro) * c + x, y + c - Math.cos(giro) * c, 0); this.malla.rotation.z = giro; }
-    else this.malla.position.set(x, y, 0);
+    else { this.malla.position.set(x, y, 0); this.malla.rotation.z = this.cuerpo.giro; }
     this.sombra.scale.x = (this.f.w / this.f.h) * 0.95 * (1 - Math.min(0.6, y * 0.7)); ((this.sombra.material as THREE.ShaderMaterial).uniforms.a.value) = 0.42 * (1 - Math.min(0.8, y));
   }
 }
