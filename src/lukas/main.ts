@@ -108,10 +108,18 @@ function tablado(sec: string): Tablado {
   return { cx: lado * (ancho / 2 - W / 2 - 0.03 * ancho), W, top, h, H };
 }
 
+/** El taller que arregla los videos se baja al abrir la cámara, no antes. */
+const tallerDeVideo = () => import('./video');
 // ---------- Sonidito al tocar ----------
 let ac: AudioContext | null = null, cinta: MediaStreamAudioDestinationNode | null = null, mudo = false;
-/** Pista con los soniditos, para que también queden en el video. */
-function paraGrabar() { try { ac ??= new AudioContext(); void ac.resume(); cinta ??= ac.createMediaStreamDestination(); return cinta.stream.getAudioTracks()[0]?.clone() ?? null; } catch { return null; } }
+/** Pista con los soniditos, para que también queden en el video. Lleva siempre un hilo de sonido inaudible: Safari se enreda con una pista vacía. */
+async function paraGrabar() {
+  try {
+    ac ??= new AudioContext(); await Promise.race([ac.resume(), new Promise((s) => setTimeout(s, 600))]); if (ac.state !== 'running') return null;
+    if (!cinta) { cinta = ac.createMediaStreamDestination(); const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = 30; g.gain.value = 0.0002; o.connect(g).connect(cinta); o.start(); }
+    return cinta.stream.getAudioTracks()[0]?.clone() ?? null;
+  } catch { return null; }
+}
 function pio(tono: number) {
   if (mudo) return;
   try {
@@ -231,7 +239,7 @@ $('imitar').onclick = async () => {
     const m = new Titere(F.g3, FOTOS, true).orden(20); copia = new Imitador(m); grupoCopia.add(m.raiz);
     ritual = new Ritual(copia, FOTOS, lluviaCam, HOJAS, pio, decir); escenaCam.add(ritual.grupo);
   }
-  ajustar(); copia.soltar(); ritual!.soltar(); perdido = 0; grupoCopia.visible = ritual!.grupo.visible = true; acomodarCopia(); decir('Despertando al guardián…');
+  ajustar(); copia.soltar(); ritual!.soltar(); perdido = 0; grupoCopia.visible = ritual!.grupo.visible = true; acomodarCopia(); decir('Despertando al guardián…'); tallerDeVideo().catch(() => {});
   try { await abrir(960, 720); } catch { if (imita) { $('girar').hidden = true; decir('No se pudo abrir la cámara. Dale permiso y vuelve a entrar.'); } return; }
   if (!imita) return; $('girar').hidden = false; acomodarCopia();
   try { lector ??= await crearLector(RAIZ); if (imita) decir('Aléjate un poco, hasta que se vean tus brazos'); } catch { if (imita) decir('No se pudo cargar. Revisa tu internet y vuelve a entrar.'); }
@@ -250,7 +258,7 @@ function imitar(dt: number) {
 }
 $('llevar').onclick = async () => {
   scrollAntes = scrollY; camara = true; $('camara').hidden = false; document.body.classList.add('en-camara'); ajustar();
-  decir('Abriendo la cámara…');
+  decir('Abriendo la cámara…'); tallerDeVideo().catch(() => {});
   try { await abrir(); $('girar').hidden = false; if (camara) aparecer(); } catch { $('girar').hidden = true; if (camara) decir('No se pudo abrir la cámara, pero puedes jugar en este escenario'); if (camara) { const m = aviso.textContent!; aparecer(); decir(m, 5000); } }
 };
 $('salir').onclick = () => {
@@ -297,12 +305,20 @@ function mostrar(f: File) {
 }
 $('foto').onclick = () => { const c = document.createElement('canvas'); c.width = lienzo.width; c.height = lienzo.height; render.render(escenaCam, ojo); componer(c.getContext('2d')!); c.toBlob((b) => b && mostrar(new File([b], 'tiempo-de-siembra.jpg', { type: 'image/jpeg' })), 'image/jpeg', 0.92); };
 $('grabar').hidden = !Grabador.disponible();
-$('grabar').onclick = () => {
+let alistando = false;
+$('grabar').onclick = async () => {
   if (grabador.activo) { grabador.parar(); return; }
+  if (alistando) return; alistando = true;
+  const pista = await paraGrabar(); alistando = false; if (!camara) { pista?.stop(); return; }
   try {
-    grabador.empezar(innerWidth, H, paraGrabar(), (f) => { $('grabar').classList.remove('va'); $('grabar').style.setProperty('--p', '0'); if (f) mostrar(new File([f], f.name.replace('carnaval-en-vivo', 'tiempo-de-siembra'), { type: f.type })); else decir('No se pudo grabar el video', 3000); });
+    grabador.empezar(innerWidth, H, pista, async (f) => {
+      pista?.stop(); $('grabar').classList.remove('va'); $('grabar').style.setProperty('--p', '0'); if (!f) { decir('No se pudo grabar el video', 3000); return; }
+      if (camara) decir('Preparando tu video…'); alistando = true;
+      let v = f; try { v = await (await tallerDeVideo()).arreglarVideo(f); } catch (e) { console.warn('Video sin arreglar:', e); }
+      alistando = false; if (camara) decir(''); mostrar(new File([v], f.name.replace('carnaval-en-vivo', 'tiempo-de-siembra'), { type: f.type }));
+    });
     $('grabar').classList.add('va'); $('tiempo').textContent = '0:00';
-  } catch { grabador.parar(); decir('Este navegador no deja grabar video', 3000); }
+  } catch { pista?.stop(); grabador.parar(); decir('Este navegador no deja grabar video', 3000); }
 };
 $('compartir').onclick = async () => { if (clip) try { await navigator.share({ files: [clip] }); } catch (e) { if ((e as Error).name !== 'AbortError') $('compartir').hidden = true; } };
 $('descartar').onclick = () => resultado.close();
