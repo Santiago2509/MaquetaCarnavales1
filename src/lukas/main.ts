@@ -5,8 +5,6 @@ import './estilos.css';
 import * as THREE from 'three';
 import { Confeti } from '../confeti';
 import { Grabador } from '../grabador';
-import { CANCION } from '../musica';
-import { Ritmo } from '../ritmo';
 import { Seguidor } from '../seguidor';
 import { montarFondos, MOTIVOS } from './fondos';
 import { F } from './reparto';
@@ -20,7 +18,7 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 const RAIZ = new URL('../', document.baseURI).href, FOTOS = RAIZ + 'lukas/';
 const lienzo = $<HTMLCanvasElement>('lienzo'), video = $<HTMLVideoElement>('video'), aviso = $('aviso');
 const quieto = matchMedia('(prefers-reduced-motion:reduce)').matches;
-const ritmo = new Ritmo(RAIZ), grabador = new Grabador(60);
+const grabador = new Grabador(60);
 const medirFondos = montarFondos($('fondos')), armado = quieto ? null : armarFondos($('fondos'));
 
 // ---------- Mundo: 10 unidades de alto = una pantalla ----------
@@ -111,9 +109,11 @@ function tablado(sec: string): Tablado {
 }
 
 // ---------- Sonidito al tocar ----------
-let ac: AudioContext | null = null;
+let ac: AudioContext | null = null, cinta: MediaStreamAudioDestinationNode | null = null, mudo = false;
+/** Pista con los soniditos, para que también queden en el video. */
+function paraGrabar() { try { ac ??= new AudioContext(); void ac.resume(); cinta ??= ac.createMediaStreamDestination(); return cinta.stream.getAudioTracks()[0]?.clone() ?? null; } catch { return null; } }
 function pio(tono: number) {
-  if (ritmo.mudo) return;
+  if (mudo) return;
   try {
     ac ??= new AudioContext(); void ac.resume();
     const t = ac.currentTime;
@@ -121,7 +121,7 @@ function pio(tono: number) {
       const o = ac.createOscillator(), g = ac.createGain(); o.type = 'triangle';
       o.frequency.setValueAtTime(tono * k, t + d); o.frequency.exponentialRampToValueAtTime(tono * k * 1.5, t + d + 0.07);
       g.gain.setValueAtTime(0, t + d); g.gain.linearRampToValueAtTime(0.16, t + d + 0.01); g.gain.exponentialRampToValueAtTime(0.001, t + d + 0.16);
-      o.connect(g).connect(ac.destination); o.start(t + d); o.stop(t + d + 0.18);
+      o.connect(g).connect(ac.destination); if (cinta) g.connect(cinta); o.start(t + d); o.stop(t + d + 0.18);
     }
   } catch { /* sin sonido */ }
 }
@@ -191,14 +191,6 @@ function tocarPagina(e: PointerEvent) {
 const mirada = { x: 0, y: 0 };
 addEventListener('pointermove', (e) => { mirada.x = (e.clientX / innerWidth) * 2 - 1; mirada.y = (e.clientY / innerHeight) * 2 - 1; });
 
-$('suena').textContent = `Con «${CANCION.titulo}», de ${CANCION.artista}.`;
-let conMusica = false;
-$('bailar').onclick = () => {
-  conMusica = !conMusica;
-  if (conMusica) { ritmo.despertar(); ritmo.iniciar(false); lluvia.lanzar(120, 0, ojo.position.y, 9, HOJAS); } else ritmo.callar();
-  $('bailar').textContent = conMusica ? 'Parar la canción' : 'Poner la canción';
-};
-new IntersectionObserver((e) => { if (e[0].isIntersecting) ritmo.precargar().catch(() => {}); }, { rootMargin: '100%' }).observe($('fiesta'));
 
 // ---------- Cámara ----------
 let camara = false, cabina = false, flujo: MediaStream | null = null, lado: 'environment' | 'user' = 'environment', pedido = 0, espejo = false, elegido: Ficha = F.zB, scrollAntes = 0;
@@ -239,7 +231,7 @@ $('imitar').onclick = async () => {
     const m = new Titere(F.g3, FOTOS, true).orden(20); copia = new Imitador(m); grupoCopia.add(m.raiz);
     ritual = new Ritual(copia, FOTOS, lluviaCam, HOJAS, pio, decir); escenaCam.add(ritual.grupo);
   }
-  ajustar(); copia.soltar(); ritual!.soltar(); perdido = 0; grupoCopia.visible = ritual!.grupo.visible = true; acomodarCopia(); ritmo.despertar(); ritmo.iniciar(false); decir('Despertando al guardián…');
+  ajustar(); copia.soltar(); ritual!.soltar(); perdido = 0; grupoCopia.visible = ritual!.grupo.visible = true; acomodarCopia(); decir('Despertando al guardián…');
   try { await abrir(960, 720); } catch { if (imita) { $('girar').hidden = true; decir('No se pudo abrir la cámara. Dale permiso y vuelve a entrar.'); } return; }
   if (!imita) return; $('girar').hidden = false; acomodarCopia();
   try { lector ??= await crearLector(RAIZ); if (imita) decir('Aléjate un poco, hasta que se vean tus brazos'); } catch { if (imita) decir('No se pudo cargar. Revisa tu internet y vuelve a entrar.'); }
@@ -251,19 +243,19 @@ function imitar(dt: number) {
     else if (c.gesto && (perdido += 1) > 8) { c.gesto = null; c.boca = 0; decir('Ponte donde se te vean la cara y los hombros'); }
   }
   if (l?.boca !== undefined) c.boca = l.boca;
-  c.actualizar(dt, t); grupoCopia.position.x = c.x * ancho * 0.1; c.t.actualizar(t, dt, c.gesto ? 0 : baile * 0.5, ritmo.fase);
-  ritual!.actualizar(dt, t, ritmo.activo ? ritmo.fase : t * 1.6, innerWidth, H, sol, grupoCopia, lienzo.height);
+  c.actualizar(dt, t); grupoCopia.position.x = c.x * ancho * 0.1; c.t.actualizar(t, dt, 0, 0);
+  ritual!.actualizar(dt, t, t * 1.6, innerWidth, H, sol, grupoCopia, lienzo.height);
   // Las manos sueltan hojas cuando se mueven rápido
   c.manos(mano, otra); [mano, otra].forEach((m, i) => { const v = m.distanceTo(manos[i]) / Math.max(dt, 0.008); if (c.gesto && v > 7 && v < 60) lluviaCam.lanzar(1, m.x, m.y, 1.6, HOJAS); manos[i].copy(m); });
 }
 $('llevar').onclick = async () => {
   scrollAntes = scrollY; camara = true; $('camara').hidden = false; document.body.classList.add('en-camara'); ajustar();
-  ritmo.despertar(); ritmo.iniciar(false); decir('Abriendo la cámara…');
+  decir('Abriendo la cámara…');
   try { await abrir(); $('girar').hidden = false; if (camara) aparecer(); } catch { $('girar').hidden = true; if (camara) decir('No se pudo abrir la cámara, pero puedes jugar en este escenario'); if (camara) { const m = aviso.textContent!; aparecer(); decir(m, 5000); } }
 };
 $('salir').onclick = () => {
   const volver = imita ? 'imitar' : 'llevar'; pedido++; grabador.parar(); apagar(); limpiar(); camara = false; if (imita) { imita = false; lado = ladoAntes; copia?.soltar(); grupoCopia.visible = ritual!.grupo.visible = false; decir(''); } $('camara').hidden = true; document.body.classList.remove('en-camara', 'imita');
-  if (!conMusica) ritmo.callar(); scrollTo(0, scrollAntes); enmarcar(); $(volver).focus({ preventScroll: true });
+  scrollTo(0, scrollAntes); enmarcar(); $(volver).focus({ preventScroll: true });
 };
 $('girar').onclick = async () => { const antes = lado; lado = lado === 'user' ? 'environment' : 'user'; limpiar(); try { if (imita) { copia!.soltar(); ritual!.soltar(); await abrir(960, 720); acomodarCopia(); } else { await abrir(); aparecer(); } } catch { lado = antes; abrir().catch(() => decir('Se cortó la cámara. Sal y vuelve a entrar.')); } };
 function limpiar() { for (const i of invitados) escenaCam.remove(i.g); invitados.length = 0; sigue = null; $('quitar').hidden = true; lluviaCam.limpiar(); }
@@ -301,22 +293,22 @@ function mostrar(f: File) {
   if (!camara && !cabina) return;
   clip = f; url = URL.createObjectURL(f); const v = f.type.startsWith('video'); repetir.hidden = !v; retrato.hidden = v; (v ? repetir : retrato).src = url;
   const g = $<HTMLAnchorElement>('guardar'); g.href = url; g.download = f.name; $('compartir').hidden = !navigator.canShare?.({ files: [f] });
-  if (v) { ritmo.silenciar(true); repetir.play().catch(() => {}); } resultado.showModal();
+  if (v) repetir.play().catch(() => {}); resultado.showModal();
 }
 $('foto').onclick = () => { const c = document.createElement('canvas'); c.width = lienzo.width; c.height = lienzo.height; render.render(escenaCam, ojo); componer(c.getContext('2d')!); c.toBlob((b) => b && mostrar(new File([b], 'tiempo-de-siembra.jpg', { type: 'image/jpeg' })), 'image/jpeg', 0.92); };
 $('grabar').hidden = !Grabador.disponible();
 $('grabar').onclick = () => {
   if (grabador.activo) { grabador.parar(); return; }
   try {
-    grabador.empezar(innerWidth, H, ritmo.paraGrabar(), (f) => { $('grabar').classList.remove('va'); $('grabar').style.setProperty('--p', '0'); if (f) mostrar(new File([f], f.name.replace('carnaval-en-vivo', 'tiempo-de-siembra'), { type: f.type })); else decir('No se pudo grabar el video', 3000); });
+    grabador.empezar(innerWidth, H, paraGrabar(), (f) => { $('grabar').classList.remove('va'); $('grabar').style.setProperty('--p', '0'); if (f) mostrar(new File([f], f.name.replace('carnaval-en-vivo', 'tiempo-de-siembra'), { type: f.type })); else decir('No se pudo grabar el video', 3000); });
     $('grabar').classList.add('va'); $('tiempo').textContent = '0:00';
   } catch { grabador.parar(); decir('Este navegador no deja grabar video', 3000); }
 };
 $('compartir').onclick = async () => { if (clip) try { await navigator.share({ files: [clip] }); } catch (e) { if ((e as Error).name !== 'AbortError') $('compartir').hidden = true; } };
 $('descartar').onclick = () => resultado.close();
-resultado.onclose = () => { repetir.pause(); repetir.removeAttribute('src'); URL.revokeObjectURL(url); clip = null; ritmo.silenciar($('sonido').getAttribute('aria-pressed') === 'true'); };
-$('sonido').onclick = () => { const s = !ritmo.mudo; ritmo.silenciar(s); $('sonido').setAttribute('aria-pressed', String(s)); };
-document.addEventListener('visibilitychange', () => { if (document.hidden) { grabador.parar(); return; } if (ritmo.activo) ritmo.despertar(); if (flujo) video.play().catch(() => {}); });
+resultado.onclose = () => { repetir.pause(); repetir.removeAttribute('src'); URL.revokeObjectURL(url); clip = null; };
+$('sonido').onclick = () => { mudo = !mudo; $('sonido').setAttribute('aria-pressed', String(mudo)); };
+document.addEventListener('visibilitychange', () => { if (document.hidden) { grabador.parar(); return; } if (flujo) video.play().catch(() => {}); });
 
 // ---------- Cabina de fotos con marcos ----------
 const vista = $<HTMLCanvasElement>('vista'), avisoCab = $('cab-aviso'), ANCHO_FOTO = 1536;
@@ -396,13 +388,11 @@ function mostrarPoses() { const q = POSES[Math.floor(t / 1.5) % POSES.length]; q
 
 // ---------- Bucle ----------
 const rebote = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : 2 ** (-9 * x) * Math.sin((x * 9 - 0.75) * 2.094) + 1);
-let antes = performance.now(), t = 0, baile = 0, ola = -1;
+let antes = performance.now(), t = 0;
 addEventListener('resize', ajustar); ajustar();
 document.fonts.ready.then(() => { anchoAntes = 0; ajustar(); });
 render.setAnimationLoop((ms) => {
   const dt = Math.min(0.05, Math.max(0, (ms - antes) / 1000)); antes = ms; t += dt;
-  baile += ((ritmo.activo ? 1 : 0) - baile) * Math.min(1, dt * 3);
-  const fase = ritmo.fase;
   if (cabina) { pintarCabina(); return; }
   if (camara) {
     ojo.position.y = 0;
@@ -416,7 +406,7 @@ render.setAnimationLoop((ms) => {
       i.nace += dt; const x = (i.x / innerWidth - 0.5) * ancho, y = (0.5 - i.y / H) * ALTO, k = 1 - Math.exp(-16 * dt);
       if (i.nace === dt) i.g.position.set(x, y, 0); else { i.g.position.x += (x - i.g.position.x) * k; i.g.position.y += (y - i.g.position.y) * k; }
       const f = i.t.f, tam = Math.min(f.id[0] === 'w' ? 5.4 : f.id === 'g3' ? 4 : 2.9, (ancho * 0.8 * f.h) / f.w);
-      i.g.scale.setScalar(Math.max(0.001, rebote(i.nace / 0.9) * tam)); i.t.actualizar(t, dt, baile, fase);
+      i.g.scale.setScalar(Math.max(0.001, rebote(i.nace / 0.9) * tam)); i.t.actualizar(t, dt, 0, 0);
     }
     lluviaCam.actualizar(dt, t); render.render(escenaCam, ojo);
     if (grabador.activo) { componer(grabador.ctx); $('grabar').style.setProperty('--p', String(grabador.avance)); $('tiempo').textContent = `0:${String(grabador.segundos).padStart(2, '0')}`; if (grabador.avance >= 1) grabador.parar(); }
@@ -427,16 +417,14 @@ render.setAnimationLoop((ms) => {
     a.visible = a.grupo.visible = a.pos.y < techo + 1 && a.pos.y + a.esc * 1.3 > piso;
     if (!a.visible) continue;
     a.t.mira.x += (mirada.x - a.t.mira.x) * dt * 3; a.t.mira.y += (mirada.y - a.t.mira.y) * dt * 3;
-    a.t.actualizar(t, dt, a.sec === 'fiesta' ? Math.max(baile, 0.22) : baile * 0.8, ritmo.activo ? fase : t * 1.1);
+    a.t.actualizar(t, dt, 0, 0);
   }
   if (A.guia.visible && !quieto) mostrarPoses();
   if (A.curiosa.visible || A.trepadora.visible || A.dormilona.visible) monte.actualizar(dt, quieto);
   if (A.rosada.visible || A.semillera.visible) juego.actualizar(dt, quieto);
   if (A.mayor.visible) taller.actualizar(dt, quieto);
-  // En la fiesta se responden: salta el guardián y la ola se riega hacia los lados
-  const vuelta8 = Math.floor(fase / 8); if (ritmo.activo && A.guardian.visible && vuelta8 !== ola) { ola = vuelta8; [A.guardian, A.baila1, A.baila2, A.agua, A.monte].forEach((a, i) => setTimeout(() => a.t.tocar(), [0, 250, 250, 500, 500][i])); }
   for (const p of plantas) { p.t += dt; const e = Math.max(0.001, rebote(p.t / 1)); p.g.scale.set(p.esc * e, p.esc * e * (1 + Math.sin(t * 2 + p.g.position.x) * 0.03), 1); p.g.rotation.z = Math.sin(t * 1.4 + p.g.position.x) * 0.04; }
-  if (!quieto && Math.random() < dt * (ritmo.activo ? 16 : 2.5)) lluvia.lanzar(1, (Math.random() - 0.5) * ALTO * ojo.aspect, arriba + 0.4, 0.6, HOJAS, 0.5);
+  if (!quieto && Math.random() < dt * 2.5) lluvia.lanzar(1, (Math.random() - 0.5) * ALTO * ojo.aspect, arriba + 0.4, 0.6, HOJAS, 0.5);
   lluvia.actualizar(dt, t);
   render.render(escena, ojo);
 });
