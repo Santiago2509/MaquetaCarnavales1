@@ -97,17 +97,17 @@ export class Monte {
   }
 }
 
-// ---------- Armadillos: se lanzan la semilla por encima de la raíz de corazón ----------
+// ---------- Armadillos: se lanzan la semilla ----------
 export class Juego {
-  private pelota = bola('#ff5a1f', 0.17, 40); private corazon; private t = 0; private de = 0; private n = 0; private modo: 'mano' | 'aire' | 'suelo' | 'espera' = 'mano';
-  private a0 = V(); private a1 = V(); private destino = V(); private pedido: THREE.Vector3 | null = null; private piso = 0; private golpe = 9;
-  constructor(private a: [Actor, Actor], private u: Utiles) { this.corazon = recorte('corazon', u.fotos, 229, 241); this.corazon.renderOrder = 19; u.escena.add(this.corazon, this.pelota); }
-  montar(T: Tablado) { const s = T.W * 0.2, [i, d] = this.a; this.corazon.scale.setScalar(s); this.corazon.position.set((this.mano(0).x + this.mano(1).x) / 2, i.pos.y + s * 0.42, 0); this.piso = Math.min(i.pos.y, d.pos.y) - 0.35; }
+  private pelota = bola('#ff5a1f', 0.17, 40); private medio = 0; private t = 0; private de = 0; private n = 0; private modo: 'mano' | 'aire' | 'suelo' | 'espera' = 'mano';
+  private a0 = V(); private a1 = V(); private destino = V(); private pedido: THREE.Vector3 | null = null; private piso = 0;
+  constructor(private a: [Actor, Actor], private u: Utiles) { u.escena.add(this.pelota); }
+  montar() { const [i, d] = this.a; this.medio = (this.mano(0).x + this.mano(1).x) / 2; this.piso = Math.min(i.pos.y, d.pos.y) - 0.35; }
   private mano(i: number) { return i ? this.a[1].t.punto(655, 1376, 'brazo') : this.a[0].t.punto(376, 1428, 'brazo'); }
   /** La persona tocó la tierra: el próximo lanzamiento va para allá. */
   sembrar(x: number, y: number) { this.pedido = new THREE.Vector3(x, y, 0); if (this.modo === 'mano' || this.modo === 'espera') { this.modo = 'mano'; this.t = Math.max(this.t, 0.35); } }
   actualizar(dt: number, quieto: boolean) {
-    const p = this.pelota, [i, d] = this.a; this.t += dt; this.golpe += dt; if (quieto && !this.pedido && this.modo === 'mano') this.t = 0;
+    const p = this.pelota, [i, d] = this.a; this.t += dt; if (quieto && !this.pedido && this.modo === 'mano') this.t = 0;
     let carga = [0, 0], mirar = [0, 0]; const quien = this.de, ap = [0, 0];
     if (this.modo === 'mano') {
       p.visible = true; p.scale.setScalar(Math.min(1, this.t * 5 + (this.n ? 1 : 0))); p.position.copy(this.mano(quien)); p.position.y += 0.12;
@@ -115,7 +115,7 @@ export class Juego {
       if (this.t > 0.62) {
         this.a0.copy(p.position); this.t = 0; this.n++;
         if (this.pedido) { this.modo = 'suelo'; this.destino.copy(this.pedido); this.pedido = null; }
-        else if (this.n % 7 === 0) { this.modo = 'suelo'; this.destino.set(this.corazon.position.x + (quien ? -0.5 : 0.5), this.piso, 0); } // ¡se les escapó!
+        else if (this.n % 7 === 0) { this.modo = 'suelo'; this.destino.set(this.medio + (quien ? -0.5 : 0.5), this.piso, 0); } // ¡se les escapó!
         else this.modo = 'aire';
       }
     } else if (this.modo === 'aire' || this.modo === 'suelo') {
@@ -124,13 +124,12 @@ export class Juego {
       mirar = [h, h]; carga[quien] = -0.7 * (1 - s01(f * 2)); carga[otro] = -0.45 * s01((f - 0.35) / 0.4) * (this.modo === 'aire' ? 1 : 0.8); ap[quien] = 0.06 * (1 - f);
       this.a[otro].t.cuerpo.y = this.modo === 'aire' ? Math.sin(entre(f, 0.55, 1) * Math.PI) * 0.05 : Math.sin(entre(f, 0.3, 0.8) * Math.PI) * 0.12;
       if (f === 1) {
-        this.t = 0; this.golpe = 0;
+        this.t = 0;
         if (this.modo === 'aire') { this.de = otro; this.modo = 'mano'; ap[otro] = -0.1; }
         else { this.modo = 'espera'; p.visible = false; this.u.brotar(this.destino.clone()); i.t.tocar(); setTimeout(() => d.t.tocar(), 180); }
       }
     } else { mirar = [-0.4, -0.4]; if (this.t > 1.7) { this.modo = 'mano'; this.de = 1; this.t = 0; p.scale.setScalar(0.01); this.n = this.n > 90 ? 0 : this.n; } }
     this.a.forEach((q, k) => { const s = k ? -1 : 1; acercar(q.t.pose, 'brazo', s * carga[k], dt, 22); acercar(q.t.pose, 'cabeza', -s * mirar[k] * 0.3, dt, 9); acercar(q.t.pose, 'cola', mirar[k] * 0.5, dt, 6); acercar(q.t.cuerpo, 'est', ap[k], dt, 16); if (this.modo !== 'aire' && this.modo !== 'suelo') q.t.cuerpo.y = 0; });
-    const c = this.corazon; c.rotation.z = Math.exp(-this.golpe * 3) * Math.sin(this.golpe * 18) * 0.06;
   }
 }
 

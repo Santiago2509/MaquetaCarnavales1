@@ -101,7 +101,7 @@ function ajustar() {
     a.grupo.scale.setScalar(a.esc); a.grupo.updateMatrixWorld(true);
   }
   if (imita) acomodarCopia();
-  monte.montar(tablado('zariguenas')); juego.montar(tablado('armadillos')); taller.montar();
+  monte.montar(tablado('zariguenas')); juego.montar(); taller.montar();
 }
 /** En celular la escena ocupa todo el ancho; en computador va al lado contrario del texto. */
 function tablado(sec: string): Tablado {
